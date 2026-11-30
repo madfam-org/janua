@@ -453,6 +453,13 @@ POST /organizations
 }
 ```
 
+The creator becomes the organization's active `admin`. A product whose
+signed-in person has no organization does not call this on their behalf: it
+sends the browser to the hosted page `GET /api/v1/auth/organization/new`
+(`client_id`, `return_to`, optional `state` and `ui_locales`), which creates
+the organization with the same writer and returns to a registered redirect
+URI. See [Ecosystem Integration → A person with no organization](../guides/ECOSYSTEM_INTEGRATION.md#a-person-with-no-organization).
+
 ### Get Organization
 
 ```http

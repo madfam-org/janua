@@ -217,6 +217,67 @@ Read this before you compare `org_id` with anything. The full rules are in
 - Membership in `orgs` is evidence at mint, not a live check: re-read it at
   refresh, as for any claim.
 
+### A person with no organization
+
+Only Janua creates organizations (owner ruling V14: checkout requires the buyer
+to create or pick an organization before paying). When a signed-in person's
+token has no `org_id` and an empty or absent `orgs`, send the browser to
+Janua's hosted page instead of creating anything yourself:
+
+```
+GET https://auth.madfam.io/api/v1/auth/organization/new
+    ?client_id=<your OAuth client_id>
+    &return_to=<one of your client's registered redirect_uris, byte for byte>
+    &state=<opaque value you can correlate, optional>
+    &ui_locales=es-MX            (optional; English otherwise)
+```
+
+**One-time setup.** Register the page you want the person to come back to as
+an extra entry in your client's `redirect_uris` (in `janua.client.yaml`, then
+`janua provision apply`), for example
+`https://app.example.com/checkout/organization-ready`. It must be an `https`
+page on your own host (`http` only on `localhost`/`127.0.0.1` for
+development). Your client must be registered by a platform admin (every
+provisioning path does this) and must not be bound to an organization.
+
+**Sequence.**
+
+1. Your product sees a token without an organization and stops before payment
+   (Dhanam answers `no_organization`).
+2. It redirects the browser to the URL above. The person is already signed in
+   to Janua in this browser; if not, Janua's hosted login runs first and comes
+   back to the page.
+3. Janua shows one field (the organization's name), creates the organization
+   with the person as its active `admin`, records an `org.create` audit entry,
+   and redirects the browser to `return_to` with:
+   `organization_status=created&state=<your state>&iss=<issuer>`.
+4. Your return page gets a **fresh token**: a refresh-token grant, or a new
+   authorization request (`prompt=none` only if your public client is marked for
+   silent sign-in; otherwise a normal authorize, which a first-party client
+   completes without a consent screen). Both mint the organization claims
+   again, so `org_id` and `orgs` now name the new organization.
+5. Read the organization from that token's `org_id`, never from the URL, then
+   continue to payment.
+
+The return URL carries **no token and no organization id**: nothing in it
+grants anything, and `organization_status` is only a hint for which screen to
+show. Other values:
+
+| `organization_status` | Meaning |
+|---|---|
+| `created` | An organization was created. Get a fresh token. |
+| `existing` | The person already holds an active membership; nothing was created. Get a fresh token and let them pick (with several memberships, `orgs` lists them). |
+| `cancelled` | The person pressed «Cancel». Nothing was created. |
+| `email_verification_required` | Their email address is not verified yet; nothing was created. |
+
+A `client_id` or `return_to` that does not pass these checks gets a «this link
+can't be used» page with nothing to follow; Janua never redirects to it.
+The page posts the form to itself and then redirects to your return page; that
+redirect is part of the form submission, so your return origin must be in the
+API's central CSP `form-action` list (`app/middleware/security_headers.py`).
+MADFAM product domains already are. Implementation:
+`apps/api/app/auth/hosted_organization.py`.
+
 ### Code Examples
 
 The Node.js and Python examples look the signing key up by `kid`. That covers
