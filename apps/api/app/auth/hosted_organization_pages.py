@@ -134,8 +134,17 @@ def _esc(value: Optional[str]) -> str:
     return html.escape(value or "", quote=True)
 
 
-def page(locale: str, title: str, body: str, *, status_code: int = 200) -> HTMLResponse:
-    """A strict hosted page: fixed CSS, the issuer-owned CSP, never cached."""
+def page(
+    locale: str, title: str, body: str, *, status_code: int = 200, no_referrer: bool = True
+) -> HTMLResponse:
+    """A strict hosted page: fixed CSS, the issuer-owned CSP, never cached.
+
+    ``no_referrer=False`` is for the FORM page only. Under ``no-referrer`` a
+    browser's form POST carries ``Origin: null`` and no ``Referer``, and the POST's
+    same-origin check refuses that; without the header the security-headers
+    middleware applies ``strict-origin-when-cross-origin``, which sends this
+    origin on the same-origin POST and only the origin cross-site.
+    """
     copy = copy_for(locale)
     markup = (
         f'<!doctype html><html lang="{html_lang(locale)}"><meta charset="utf-8">'
@@ -143,15 +152,10 @@ def page(locale: str, title: str, body: str, *, status_code: int = 200) -> HTMLR
         f"<title>{copy['page_title']}</title><style>{SECURITY_CSS}</style>"
         f"<body><main><h1>{title}</h1>{body}</main></body></html>"
     )
-    return HTMLResponse(
-        markup,
-        status_code=status_code,
-        headers={
-            "Cache-Control": "no-store",
-            "Referrer-Policy": "no-referrer",
-            "Content-Security-Policy": SECURITY_CSP,
-        },
-    )
+    headers = {"Cache-Control": "no-store", "Content-Security-Policy": SECURITY_CSP}
+    if no_referrer:
+        headers["Referrer-Policy"] = "no-referrer"
+    return HTMLResponse(markup, status_code=status_code, headers=headers)
 
 
 def link(href: str, label: str) -> str:
@@ -198,7 +202,7 @@ def form_page(
         f"<button>{copy['submit']}</button></form>"
     )
     body += link(cancel_url, copy["cancel"].format(app=app))
-    return page(locale, copy["title"], body, status_code=status_code)
+    return page(locale, copy["title"], body, status_code=status_code, no_referrer=False)
 
 
 def notice_page(

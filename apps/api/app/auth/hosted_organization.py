@@ -28,8 +28,10 @@ token (refresh grant or a new authorize), whose ``org_id`` claim now names it.
 
 Who: a signed-in person (`get_user_from_cookie_or_header`, the browser
 session of ``/oauth/authorize``) with an ACTIVE account, a verified email when
-``REQUIRE_EMAIL_VERIFICATION`` is on (no grace period here), and NO active
-membership anywhere. A person who already has one gets «you already belong to
+``REQUIRE_EMAIL_VERIFICATION`` is on (no grace period here), the second factor
+when ``user_requires_mfa`` says so (as at authorize), and NO active
+membership anywhere. The client must also be an interactive one
+(``authorization_code`` in its ``grant_types``). A person who already has one gets «you already belong to
 an organization» and a link back (``organization_status=existing``): a second
 active membership would drop ``org_id`` from their tokens (see
 ``org_claims_service``), so this page never creates one.
@@ -37,8 +39,13 @@ active membership would drop ``org_id`` from their tokens (see
 Form safety: a single-use CSRF token bound to the person AND to the validated
 ``client_id``/``return_to`` (10 min, Redis), a same-origin check on the POST,
 ``5/minute`` per client IP like the hosted login form, and a 120 s same-browser
-replay so a second press lands where the first went (`hosted_replay`), and a
-30 s per-person creation lock so two tabs cannot create two. The
+replay so a second press lands where the first went (`hosted_replay`). Two
+tabs cannot create two: the creation locks the person's ``users`` row and
+re-checks memberships under it (a 30 s Redis lock answers the second tab
+early). The form page sends no ``Referrer-Policy`` of its own, so the
+middleware's ``strict-origin-when-cross-origin`` applies and the browser's
+POST carries the ``Origin`` the same-origin check needs (``no-referrer`` would
+make it ``null``, which is refused). The
 creation and its ``org.create`` ``audit_logs`` row share one commit.
 """
 
@@ -47,6 +54,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
+import time
 from typing import Optional
 from urllib.parse import urlencode, urlsplit
 
@@ -87,6 +95,8 @@ CSRF_TTL = 600
 REPLAY_KIND = "org_create"
 CREATE_LOCK_PREFIX = "auth:org_create:lock:"
 CREATE_LOCK_TTL = 30
+#: A sign-in younger than this goes straight to the second-factor form (as at authorize).
+MFA_FRESH_SECONDS = 300
 RETURN_STATUS_PARAM = "organization_status"
 
 _CLIENT_ID = re.compile(r"[A-Za-z0-9._:~-]{1,255}")
@@ -162,6 +172,10 @@ async def resolve_return_target(
         return None, "organization_return_unregistered"
     if not await _ops.client_registered_by_platform_admin(db, client):
         return None, "organization_client_not_first_party"
+    # Interactive sign-in clients only: a machine client (client_credentials
+    # alone) has no browser to send back and never runs authorize afterwards.
+    if "authorization_code" not in (client.grant_types or []):
+        return None, "organization_client_not_interactive"
     return ReturnTarget(client, return_to, state or None), "ok"
 
 
@@ -244,7 +258,69 @@ def _email_unverified(user: User) -> bool:
     return bool(settings.REQUIRE_EMAIL_VERIFICATION) and not getattr(user, "email_verified", False)
 
 
-async def _person_gate(request, db, user: User, target: ReturnTarget, locale: str):
+def _already_page(target: ReturnTarget, locale: str) -> Response:
+    return pages.notice_page(
+        locale=locale,
+        title_key="already_title",
+        body_key="already_body",
+        app_name=target.app_name,
+        action_url=target.url("existing"),
+        action_key="continue",
+    )
+
+
+async def _mfa_gate(request, db, user: User, target: ReturnTarget, locale: str, *, post: bool):
+    """The second factor `/oauth/authorize` requires, before anything is created.
+
+    Same rule as authorize (`user_requires_mfa` and `has_mfa_assurance` on the
+    evidence of the session this request was resolved from). A GET sends the
+    person through the existing challenge and back to this page: the hosted
+    second-factor form when the sign-in is under five minutes old, else the
+    hosted login (which challenges an enrolled person). A POST without that
+    evidence creates nothing and goes back to the GET, which does the same.
+    """
+    from app.auth.authentication_assurance import has_mfa_assurance
+    from app.routers.v1 import oauth_provider_shared as _ops
+
+    if not await _ops.user_requires_mfa(db, user, None):
+        return None
+    assurance = await _ops.assurance_for_request(request, db, user)
+    if has_mfa_assurance(assurance):
+        return None
+    _refusal(request, "organization_mfa_required", 303, target.client_id)
+    form_url = _form_url(target, locale)
+    if post:
+        return RedirectResponse(form_url, status_code=303, headers={"Cache-Control": "no-store"})
+    auth_time = assurance.get("auth_time")
+    if isinstance(auth_time, int) and 0 <= time.time() - auth_time <= MFA_FRESH_SECONDS:
+        from app.auth.hosted_security import start_factor_flow
+
+        return await start_factor_flow(
+            request,
+            db,
+            user,
+            methods=assurance.get("amr", []),
+            authenticated_at=auth_time,
+            next_url=form_url,
+        )
+    return _login_redirect(target, locale)
+
+
+def _login_redirect(target: ReturnTarget, locale: str) -> Response:
+    """Hosted login, then this page again (hosted login's non-OAuth `next`)."""
+    login = {"next": _form_url(target, locale)}
+    if locale != DEFAULT_HOSTED_LOCALE:
+        login[UI_LOCALES_PARAM] = locale
+    return RedirectResponse(
+        f"/api/v1/auth/login?{urlencode(login)}",
+        status_code=303,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+async def _person_gate(
+    request, db, user: User, target: ReturnTarget, locale: str, *, post: bool = False
+):
     """The page a person who may not create an organization sees, or None."""
     if _account_inactive(user):
         _refusal(request, "organization_account_inactive", 403, target.client_id)
@@ -255,14 +331,7 @@ async def _person_gate(request, db, user: User, target: ReturnTarget, locale: st
             status_code=403,
         )
     if await organization_creation.has_active_membership(db, user):
-        return pages.notice_page(
-            locale=locale,
-            title_key="already_title",
-            body_key="already_body",
-            app_name=target.app_name,
-            action_url=target.url("existing"),
-            action_key="continue",
-        )
+        return _already_page(target, locale)
     if _email_unverified(user):
         _refusal(request, "organization_email_unverified", 403, target.client_id)
         return pages.notice_page(
@@ -274,7 +343,7 @@ async def _person_gate(request, db, user: User, target: ReturnTarget, locale: st
             action_key="back",
             status_code=403,
         )
-    return None
+    return await _mfa_gate(request, db, user, target, locale, post=post)
 
 
 async def _render_form(
@@ -345,15 +414,7 @@ async def organization_new_page(
         return _invalid_link_page(request, locale, reason, client_id)
     user = await _ops.get_user_from_cookie_or_header(request, db)
     if user is None:
-        # Sign in, then land here again (hosted login's non-OAuth `next`).
-        login = {"next": _form_url(target, locale)}
-        if locale != DEFAULT_HOSTED_LOCALE:
-            login[UI_LOCALES_PARAM] = locale
-        return RedirectResponse(
-            f"/api/v1/auth/login?{urlencode(login)}",
-            status_code=303,
-            headers={"Cache-Control": "no-store"},
-        )
+        return _login_redirect(target, locale)
     gate = await _person_gate(request, db, user, target, locale)
     if gate is not None:
         return gate
@@ -405,7 +466,7 @@ async def organization_new_submit(
         _refusal(request, "organization_csrf_invalid", 403, target.client_id)
         return _expired_page(target, locale, "organization_csrf_invalid")
 
-    gate = await _person_gate(request, db, user, target, locale)
+    gate = await _person_gate(request, db, user, target, locale, post=True)
     if gate is not None:
         return gate
     person = (str(user.id), getattr(user, "email", None))
@@ -424,8 +485,10 @@ async def organization_new_submit(
 
     # One creation per person at a time: two tabs with two valid forms must
     # not leave them with two memberships (which would drop `org_id`).
-    lock = CREATE_LOCK_PREFIX + person[0]
-    if not await redis.strict_set_nx(lock, "1", ex=CREATE_LOCK_TTL):
+    # The database row lock in `create_organization_with_admin` is the
+    # guarantee; this Redis lock only answers a second tab quickly.
+    lock, holder = CREATE_LOCK_PREFIX + person[0], secrets.token_urlsafe(16)
+    if not await redis.strict_set_nx(lock, holder, ex=CREATE_LOCK_TTL):
         _refusal(request, "organization_create_in_progress", 403, target.client_id)
         return _expired_page(target, locale, "organization_create_in_progress")
     try:
@@ -443,7 +506,10 @@ async def organization_new_submit(
             binding_hash,
         )
     finally:
-        await redis.strict_delete(lock)
+        # Release only our own lock: a request that outlived the TTL must not
+        # delete the next holder's.
+        if await redis.strict_get(lock) == holder:
+            await redis.strict_delete(lock)
 
 
 async def _create_and_return(
@@ -451,7 +517,7 @@ async def _create_and_return(
 ):
     """The write half of the POST, under the per-person creation lock."""
     if await organization_creation.has_active_membership(db, user):
-        return await _person_gate(request, db, user, target, locale)
+        return _already_page(target, locale)
     # Replay grant BEFORE the commit (hosted_replay, R3), revoked on failure.
     await grant_replay(
         redis,
@@ -474,7 +540,15 @@ async def _create_and_return(
                     "client_id": target.client_id,
                     "role": organization_creation.CREATOR_ROLE,
                 },
+                ip_address=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+                require_no_membership=True,
             )
+    except organization_creation.AlreadyHasOrganization:
+        # Another submit for this person committed first (checked under the
+        # users-row lock); the session is rolled back, so no ORM access here.
+        await revoke_replay(redis, REPLAY_KIND, csrf_token)
+        return _already_page(target, locale)
     except IntegrityError:
         # The service already rolled back (a concurrent slug claim).
         org = None

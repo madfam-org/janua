@@ -79,6 +79,16 @@ async def env(monkeypatch):
 
     monkeypatch.setattr(hosted_organization, "get_redis", AsyncMock(return_value=redis))
     monkeypatch.setattr(oauth_provider_shared, "get_user_from_cookie_or_header", resolve)
+    # The session evidence (amr, auth_time, mfa_time) each person's cookie carries.
+    assurance = {}
+
+    async def evidence(request, db, user):
+        return dict(assurance.get(str(user.id), {}))
+
+    monkeypatch.setattr(oauth_provider_shared, "assurance_for_request", evidence)
+    import app.auth.hosted_security as hosted_security
+
+    monkeypatch.setattr(hosted_security, "get_redis", AsyncMock(return_value=redis))
     previous = dict(app.dependency_overrides)
     for key in (get_db, core_get_db):
         app.dependency_overrides[key] = get_session
@@ -89,6 +99,7 @@ async def env(monkeypatch):
         other=uuid.uuid4(),
         member=uuid.uuid4(),
         unverified=uuid.uuid4(),
+        enrolled=uuid.uuid4(),
         tenant=uuid.uuid4(),
         existing_org=uuid.uuid4(),
     )
@@ -110,6 +121,7 @@ async def env(monkeypatch):
         person(ids.other, "other@example.test")
         person(ids.member, "member@example.test")
         person(ids.unverified, "new@example.test", email_verified=False)
+        person(ids.enrolled, "mfa@example.test", mfa_enabled=True, mfa_secret="JBSWY3DPEHPK3PXP")
         db.add(
             Organization(id=ids.existing_org, name="Existing", slug="existing", owner_id=ids.member)
         )
@@ -120,7 +132,9 @@ async def env(monkeypatch):
         )
         db.add(Organization(id=ids.tenant, name="Tenant", slug="tenant", owner_id=ids.admin))
 
-        def client(client_id, *, created_by, organization_id=None, is_active=True, uris=None):
+        def client(
+            client_id, *, created_by, organization_id=None, is_active=True, uris=None, grants=None
+        ):
             db.add(
                 OAuthClient(
                     client_id=client_id,
@@ -132,6 +146,7 @@ async def env(monkeypatch):
                     redirect_uris=uris if uris is not None else [OTHER_RETURN, RETURN],
                     is_active=is_active,
                     is_confidential=True,
+                    grant_types=grants or ["authorization_code", "refresh_token"],
                 )
             )
 
@@ -141,10 +156,13 @@ async def env(monkeypatch):
         client("synthetic-self-registered", created_by=ids.buyer)
         client("synthetic-loopback", created_by=ids.admin, uris=["http://localhost:3000/cb"])
         client("synthetic-plain-http", created_by=ids.admin, uris=["http://pay.example.test/cb"])
+        client("synthetic-machine", created_by=ids.admin, grants=["client_credentials"])
         await db.commit()
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="https://test") as http:
-        yield SimpleNamespace(http=http, redis=redis, factory=factory, ids=ids)
+        yield SimpleNamespace(
+            http=http, redis=redis, factory=factory, ids=ids, assurance=assurance, browser=None
+        )
     app.dependency_overrides.clear()
     app.dependency_overrides.update(previous)
     await engine.dispose()
@@ -172,7 +190,25 @@ async def _form(env, user_id, **overrides):
     browser = page.cookies.get(BROWSER_COOKIE)
     if browser:
         env.http.cookies.set(BROWSER_COOKIE, browser)
+    env.browser = _browser_post_headers(page)
     return page, fields
+
+
+def _browser_post_headers(page):
+    """What a browser attaches to this page's same-origin form POST.
+
+    Fetch: a POST's `Origin` is `null` under `no-referrer`, else the page's
+    origin; `Referer` is absent under `no-referrer`/`same-origin`-less policies
+    that strip it, and the full URL for a same-origin request under
+    `strict-origin-when-cross-origin` (the middleware's default).
+    """
+    policy = page.headers.get("referrer-policy", "")
+    url = urlsplit(str(page.url))
+    origin = f"{url.scheme}://{url.netloc}"
+    if policy == "no-referrer":
+        return {**NAVIGATE, "origin": "null"}
+    assert policy == "strict-origin-when-cross-origin", policy
+    return {**NAVIGATE, "origin": origin, "referer": str(page.url)}
 
 
 async def _org_count(env):
@@ -207,7 +243,7 @@ async def test_create_and_return_happy_path(env):
     assert parse_qs(urlsplit(cancel).query)["organization_status"] == ["cancelled"]
 
     response = await env.http.post(
-        ROUTE, data={**fields, "name": "Café Niño S.A."}, headers=SAME_ORIGIN
+        ROUTE, data={**fields, "name": "Café Niño S.A."}, headers=env.browser
     )
     assert response.status_code == 303, response.text
     location = response.headers["location"]
@@ -246,8 +282,8 @@ async def test_create_and_return_happy_path(env):
 
 async def test_second_press_from_the_same_browser_lands_where_the_first_went(env):
     _, fields = await _form(env, env.ids.buyer)
-    first = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
-    second = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
+    first = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    second = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
     assert first.status_code == second.status_code == 303
     assert first.headers["location"] == second.headers["location"]
     assert await _org_count(env) == 3  # seeded two + one created
@@ -255,7 +291,7 @@ async def test_second_press_from_the_same_browser_lands_where_the_first_went(env
 
 async def test_a_taken_slug_gets_a_suffix(env):
     _, fields = await _form(env, env.ids.buyer)
-    response = await env.http.post(ROUTE, data={**fields, "name": "Existing"}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Existing"}, headers=env.browser)
     assert response.status_code == 303
     async with env.factory() as db:
         slugs = (
@@ -312,6 +348,7 @@ async def test_loopback_http_return_is_accepted(env):
         {"client_id": "synthetic-self-registered"},  # not registered by a platform admin
         {"client_id": "synthetic-plain-http", "return_to": "http://pay.example.test/cb"},
         {"client_id": "bad client id"},
+        {"client_id": "synthetic-machine"},  # no authorization_code grant
         {"state": "has spaces & <tags>"},
     ],
 )
@@ -327,7 +364,7 @@ async def test_unregistered_return_is_refused_on_post_too(env):
     response = await env.http.post(
         ROUTE,
         data={**fields, "return_to": "https://evil.example.test/x", "name": "Acme"},
-        headers=SAME_ORIGIN,
+        headers=env.browser,
     )
     _assert_invalid_link(response)
     assert await _org_count(env) == 2
@@ -358,7 +395,7 @@ async def test_unauthenticated_get_with_a_bad_return_never_redirects(env):
 async def test_unauthenticated_post_creates_nothing(env):
     _, fields = await _form(env, env.ids.buyer)
     env.http.cookies.delete(SESSION_COOKIE)
-    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
     assert response.status_code == 401
     assert "Your session ended" in response.text
     assert await _org_count(env) == 2
@@ -400,7 +437,7 @@ async def test_unverified_email_is_asked_to_verify_first(env, monkeypatch):
 async def test_wrong_csrf_token_is_refused(env):
     _, fields = await _form(env, env.ids.buyer)
     response = await env.http.post(
-        ROUTE, data={**fields, "csrf_token": "x" * 43, "name": "Acme"}, headers=SAME_ORIGIN
+        ROUTE, data={**fields, "csrf_token": "x" * 43, "name": "Acme"}, headers=env.browser
     )
     assert response.status_code == 403
     assert "This form expired" in response.text
@@ -410,7 +447,7 @@ async def test_wrong_csrf_token_is_refused(env):
 async def test_missing_csrf_token_is_refused(env):
     _, fields = await _form(env, env.ids.buyer)
     fields.pop("csrf_token")
-    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
     assert response.status_code == 403
     assert await _org_count(env) == 2
 
@@ -418,7 +455,7 @@ async def test_missing_csrf_token_is_refused(env):
 async def test_csrf_token_of_another_person_is_refused(env):
     _, fields = await _form(env, env.ids.buyer)
     _sign_in(env, env.ids.other)
-    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
     assert response.status_code == 403
     assert await _org_count(env) == 2
 
@@ -426,7 +463,7 @@ async def test_csrf_token_of_another_person_is_refused(env):
 async def test_csrf_token_is_bound_to_its_return(env):
     _, fields = await _form(env, env.ids.buyer)
     response = await env.http.post(
-        ROUTE, data={**fields, "return_to": OTHER_RETURN, "name": "Acme"}, headers=SAME_ORIGIN
+        ROUTE, data={**fields, "return_to": OTHER_RETURN, "name": "Acme"}, headers=env.browser
     )
     assert response.status_code == 403
     assert await _org_count(env) == 2
@@ -448,7 +485,7 @@ async def test_a_creation_already_running_for_the_person_creates_nothing(env):
     await env.redis.strict_set(
         hosted_organization.CREATE_LOCK_PREFIX + str(env.ids.buyer), "1", ex=30
     )
-    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
     assert response.status_code == 403
     assert "organization_create_in_progress" in response.text
     assert await _org_count(env) == 2
@@ -468,7 +505,7 @@ async def test_a_creation_already_running_for_the_person_creates_nothing(env):
 )
 async def test_invalid_names_re_render_the_form(env, name, message):
     _, fields = await _form(env, env.ids.buyer)
-    response = await env.http.post(ROUTE, data={**fields, "name": name}, headers=SAME_ORIGIN)
+    response = await env.http.post(ROUTE, data={**fields, "name": name}, headers=env.browser)
     assert response.status_code == 422
     assert message.replace("&#x27;", "'") in unescape(response.text)
     assert 'name="csrf_token"' in response.text  # a fresh token to try again
@@ -499,3 +536,169 @@ def test_slug_from_name():
 
 def _target_stub():
     return SimpleNamespace(client_id=CLIENT, return_to=RETURN)
+
+
+# --- Security review follow-ups (janua#874) -----------------------------------
+
+
+async def test_the_form_page_lets_the_browser_send_its_origin(env):
+    page, fields = await _form(env, env.ids.buyer)
+    # No no-referrer on the FORM page: the middleware default applies.
+    assert page.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith(RETURN + "?")
+
+
+async def test_notice_pages_keep_no_referrer(env):
+    _sign_in(env, env.ids.member)
+    page = await env.http.get(ROUTE, params=_params(), headers=NAVIGATE)
+    assert "You already belong to an organization" in page.text
+    assert page.headers["referrer-policy"] == "no-referrer"
+
+
+async def test_origin_null_is_still_refused(env):
+    _, fields = await _form(env, env.ids.buyer)
+    response = await env.http.post(
+        ROUTE, data={**fields, "name": "Acme"}, headers={**NAVIGATE, "origin": "null"}
+    )
+    assert response.status_code == 403
+    assert "organization_cross_origin" in response.text
+    assert await _org_count(env) == 2
+
+
+async def test_mfa_enrolled_person_with_a_stale_sign_in_goes_through_login(env):
+    env.assurance[str(env.ids.enrolled)] = {"amr": ["pwd"], "auth_time": 1}
+    _sign_in(env, env.ids.enrolled)
+    response = await env.http.get(ROUTE, params=_params(), headers=NAVIGATE)
+    assert response.status_code == 303
+    location = urlsplit(response.headers["location"])
+    assert location.path == "/api/v1/auth/login"
+    assert parse_qs(location.query)["next"][0].startswith(ROUTE + "?")
+
+
+async def test_mfa_enrolled_person_with_a_fresh_sign_in_gets_the_factor_form(env):
+    import time
+
+    env.assurance[str(env.ids.enrolled)] = {"amr": ["pwd"], "auth_time": int(time.time())}
+    _sign_in(env, env.ids.enrolled)
+    response = await env.http.get(ROUTE, params=_params(), headers=NAVIGATE)
+    assert response.status_code == 200
+    assert 'action="/api/v1/auth/factor/complete"' in response.text
+    assert 'name="csrf_token"' not in response.text
+
+
+async def test_mfa_enrolled_person_with_the_factor_gets_the_form_and_creates(env):
+    import time
+
+    now = int(time.time())
+    env.assurance[str(env.ids.enrolled)] = {
+        "amr": ["pwd", "otp"],
+        "auth_time": now,
+        "mfa_time": now,
+    }
+    _, fields = await _form(env, env.ids.enrolled)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith(RETURN + "?")
+
+
+async def test_post_without_the_factor_creates_nothing(env):
+    import time
+
+    now = int(time.time())
+    env.assurance[str(env.ids.enrolled)] = {
+        "amr": ["pwd", "otp"],
+        "auth_time": now,
+        "mfa_time": now,
+    }
+    _, fields = await _form(env, env.ids.enrolled)
+    env.assurance[str(env.ids.enrolled)] = {"amr": ["pwd"], "auth_time": 1}
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith(ROUTE + "?")
+    assert await _org_count(env) == 2
+
+
+async def test_a_held_lock_refuses_the_second_tab(env):
+    _, fields = await _form(env, env.ids.buyer)
+    lock = hosted_organization.CREATE_LOCK_PREFIX + str(env.ids.buyer)
+    await env.redis.strict_set(lock, "someone-else", ex=30)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 403
+    assert await env.redis.strict_get(lock) == "someone-else"
+
+
+async def test_a_request_that_outlived_its_lock_does_not_delete_the_next_holders(env, monkeypatch):
+    _, fields = await _form(env, env.ids.buyer)
+    lock = hosted_organization.CREATE_LOCK_PREFIX + str(env.ids.buyer)
+    real = hosted_organization._create_and_return
+
+    async def slow(*args, **kwargs):
+        # Our TTL lapsed mid-request and another request took the lock.
+        await env.redis.strict_set(lock, "next-holder", ex=30)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(hosted_organization, "_create_and_return", slow)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 303
+    assert await env.redis.strict_get(lock) == "next-holder"
+
+
+async def test_the_lock_is_released_after_a_creation(env):
+    _, fields = await _form(env, env.ids.buyer)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    assert response.status_code == 303
+    lock = hosted_organization.CREATE_LOCK_PREFIX + str(env.ids.buyer)
+    assert await env.redis.strict_get(lock) is None
+
+
+async def test_writer_rechecks_membership_under_the_row_lock(env):
+    """A membership that appeared after the page's own check stops the hosted
+    creation inside the writer's transaction; the API path is unchanged."""
+    async with env.factory() as db:
+        member = await db.get(User, env.ids.member)
+        with pytest.raises(organization_creation.AlreadyHasOrganization):
+            await organization_creation.create_organization_with_admin(
+                db, creator=member, name="Second", slug="second", require_no_membership=True
+            )
+    assert await _org_count(env) == 2
+    async with env.factory() as db:
+        member = await db.get(User, env.ids.member)
+        org = await organization_creation.create_organization_with_admin(
+            db, creator=member, name="Second", slug="second"
+        )
+        assert org.slug == "second"
+
+
+async def test_a_membership_gained_mid_request_gets_the_already_page(env, monkeypatch):
+    _, fields = await _form(env, env.ids.buyer)
+    real = organization_creation.has_active_membership
+    calls = {"n": 0}
+
+    async def racing(db, user):
+        calls["n"] += 1
+        # The page's two early checks see none; the writer's check under the
+        # row lock sees the membership another request just committed.
+        return False if calls["n"] <= 2 else True
+
+    monkeypatch.setattr(organization_creation, "has_active_membership", racing)
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=env.browser)
+    monkeypatch.setattr(organization_creation, "has_active_membership", real)
+    assert response.status_code == 200
+    assert "You already belong to an organization" in response.text
+    assert calls["n"] == 3
+    assert await _org_count(env) == 2
+
+
+async def test_audit_row_records_ip_and_user_agent(env):
+    _, fields = await _form(env, env.ids.buyer)
+    headers = {**env.browser, "user-agent": "SyntheticBrowser/1.0"}
+    response = await env.http.post(ROUTE, data={**fields, "name": "Acme"}, headers=headers)
+    assert response.status_code == 303
+    async with env.factory() as db:
+        audit = (
+            await db.execute(select(AuditLog).where(AuditLog.action == "org.create"))
+        ).scalar_one()
+    assert audit.user_agent == "SyntheticBrowser/1.0"
+    assert audit.ip_address is not None

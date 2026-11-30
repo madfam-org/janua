@@ -32,6 +32,7 @@ CREATOR_ROLE = "admin"
 ORG_CREATE_ACTION = "org.create"
 
 _SLUG_MAX = 100
+_USER_AGENT_MAX = 512
 _SLUG_NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
 
@@ -73,6 +74,10 @@ async def available_slug(db: AsyncSession, base: str, *, attempts: int = 5) -> O
     return None
 
 
+class AlreadyHasOrganization(Exception):
+    """The creator gained an active membership before this creation committed."""
+
+
 async def create_organization_with_admin(
     db: AsyncSession,
     *,
@@ -82,13 +87,31 @@ async def create_organization_with_admin(
     description: Optional[str] = None,
     billing_email: Optional[str] = None,
     audit_details: Optional[dict[str, Any]] = None,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+    require_no_membership: bool = False,
 ) -> Organization:
     """Create the organization and the creator's active admin membership.
 
     One commit; on any failure the session is rolled back and the error raised.
     ``audit_details`` (never secrets, never the person's email) stages an
-    ``org.create`` row in ``audit_logs`` inside the same commit.
+    ``org.create`` row in ``audit_logs`` inside the same commit, with the
+    request's ``ip_address`` and ``user_agent``.
+
+    The creator's ``users`` row is locked (``SELECT … FOR UPDATE``) first, so
+    two creations for one person, from either path, run one after the other.
+    With ``require_no_membership`` (the hosted page) the membership check is
+    repeated under that lock and ``AlreadyHasOrganization`` is raised, after a
+    rollback, when one exists: a person never ends up with two memberships
+    from two concurrent hosted submits.
     """
+    try:
+        await db.execute(select(User.id).where(User.id == creator.id).with_for_update())
+        if require_no_membership and await has_active_membership(db, creator):
+            raise AlreadyHasOrganization()
+    except Exception:
+        await db.rollback()
+        raise
     org = Organization(
         name=name,
         slug=slug,
@@ -120,6 +143,8 @@ async def create_organization_with_admin(
                     resource_type="organization",
                     resource_id=org.id,
                     details={"organization_id": str(org.id), **audit_details},
+                    ip_address=ip_address,
+                    user_agent=(user_agent or None) and user_agent[:_USER_AGENT_MAX],
                 )
             )
         await db.commit()

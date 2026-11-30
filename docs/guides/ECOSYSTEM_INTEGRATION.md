@@ -238,7 +238,8 @@ an extra entry in your client's `redirect_uris` (in `janua.client.yaml`, then
 `https://app.example.com/checkout/organization-ready`. It must be an `https`
 page on your own host (`http` only on `localhost`/`127.0.0.1` for
 development). Your client must be registered by a platform admin (every
-provisioning path does this) and must not be bound to an organization.
+provisioning path does this), must have the `authorization_code` grant, and
+must not be bound to an organization.
 
 **Sequence.**
 
@@ -246,7 +247,8 @@ provisioning path does this) and must not be bound to an organization.
    (Dhanam answers `no_organization`).
 2. It redirects the browser to the URL above. The person is already signed in
    to Janua in this browser; if not, Janua's hosted login runs first and comes
-   back to the page.
+   back to the page. A person who must use a second factor (as at
+   `/oauth/authorize`) goes through the hosted second-factor step first.
 3. Janua shows one field (the organization's name), creates the organization
    with the person as its active `admin`, records an `org.create` audit entry,
    and redirects the browser to `return_to` with:
