@@ -438,8 +438,10 @@ async def get_user_from_cookie_or_header(
     This function is the ONLY reader of `janua_sso` — and, deliberately, the ONLY
     reader of the `X-Janua-Session` per-tab header, so that header can never
     become a general auth input or a second bearer channel. Its only callers are
-    the authorize flow (`GET /authorize`) and its consent continuation
-    (`POST /consent`). Neither the cookie nor the header is a bearer substitute:
+    the authorize flow (`GET /authorize`), its consent continuations
+    (`POST /consent`, the protected-resource consent) and the hosted
+    organization page (`app/auth/hosted_organization.py`), which also only
+    asks *who* the person is. Neither the cookie nor the header is a bearer substitute:
     the cookie carries `type: "sso_session"`, the held-set that gates the header
     carries `type: "sso_session_set"`, and every bearer path — `get_current_user`,
     `_verify_own_access_token` above — verifies `token_type="access"`, so neither

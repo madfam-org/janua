@@ -371,6 +371,7 @@ GET    /api/v1/users               # List users (admin)
 POST   /api/v1/admin/users         # Create user directly (admin; Supabase createUser parity)
 GET    /api/v1/organizations       # List organizations
 POST   /api/v1/organizations       # Create organization
+GET    /api/v1/auth/organization/new  # Hosted: a signed-in person with no organization creates one, then returns to a registered redirect URI (V14)
 ```
 
 **Admin create-user** (`POST /api/v1/admin/users`): platform-admin-gated
@@ -622,6 +623,7 @@ pnpm test:e2e                    # Playwright E2E
 | What production runs while promotion is held (base promotion + ordered hotfix images) | `deployment/hotfix/README.md` |
 | Change a person's sign-in address from a roster app (same user id, sessions revoked, no email sent): `POST /api/v1/internal/users/change-email` | `docs/api/API_REFERENCE.md#internal-api--sign-in-address-change` |
 | People in several organizations: `org_id`, application roles and the primary organization (set it whenever a membership is added) | `docs/guides/ECOSYSTEM_INTEGRATION.md#people-in-several-organizations-org_id-and-roles`, `docs/api/API_REFERENCE.md#internal-api--primary-organization` |
+| A person with no organization: the hosted creation page, its return validation (exact registered redirect URI of an admin-registered, unbound client) and how the caller gets `org_id` in a fresh token | `docs/guides/ECOSYSTEM_INTEGRATION.md#a-person-with-no-organization`, `apps/api/app/auth/hosted_organization.py` |
 | OAuth consent, revocation, passkeys, health and readiness (runbook hub) | `docs/runbooks/oauth-shared-state-redis.md` |
 | Protected resources (RFC 8707), CIMD, MCP clients such as Claude | `docs/reference/PROTECTED_RESOURCES_AND_MCP_CLIENTS.md`; after promote: `docs/runbooks/mcp-connector-post-promote.md` |
 | Deployment | `docs/deployment/` |

@@ -7,7 +7,7 @@ path. This module removes the class at the surface:
 
 - When a request on a HOSTED route (the pages and form POSTs a browser
   navigates to: login, second factor, recovery, magic-link callback, authorize,
-  consent, logout) is a NAVIGATION (``Sec-Fetch-Mode: navigate``, or no
+  consent, logout, organization creation) is a NAVIGATION (``Sec-Fetch-Mode: navigate``, or no
   ``Sec-Fetch-Mode`` and an ``Accept`` that names ``text/html``), the error
   handlers answer ``303`` to ``GET /api/v1/auth/error`` instead of JSON. The page
   is reachable by GET, so a refresh never re-posts a form (rule R2), it speaks
@@ -82,7 +82,7 @@ _HOSTED_ROUTE = re.compile(
     r"login|login-form|login-form/mfa|login-form/magic-link|login-expired"
     r"|factor/[A-Za-z0-9_-]+|security"
     r"|forgot-password|forgot-password-form|reset-password|reset-password-form"
-    r"|magic-link/callback|switch-session/form|error"
+    r"|magic-link/callback|switch-session/form|error|organization/new"
     r")"
     r"|/api/v1/oauth/(?:authorize|authorize/resume|consent)"
     r"|/logout"

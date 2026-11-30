@@ -68,6 +68,7 @@ from slowapi import Limiter  # noqa: E402,F401
 from sqlalchemy.orm import Session  # noqa: E402,F401
 
 from app.auth.hosted_locale import hosted_locale  # noqa: E402,F401
+from app.auth.hosted_organization import router as hosted_organization_router  # noqa: E402
 from app.auth.hosted_security import router as hosted_security_router  # noqa: E402
 from app.auth.magic_link_limits import enforce_magic_link_limits  # noqa: E402,F401
 from app.auth.sso_cookie import (
@@ -231,3 +232,6 @@ from ...models import (
 from ...models import Session as UserSession  # noqa: E402,F401
 
 router.include_router(hosted_security_router)
+# GET|POST /auth/organization/new: hosted organization creation with a
+# validated return to the calling product (owner ruling V14).
+router.include_router(hosted_organization_router)

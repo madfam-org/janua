@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import Organization, OrganizationMember, User, organization_members
+from app.models import Organization, User, organization_members
 from app.routers.v1.auth import get_current_user
+from app.services.organization_creation import create_organization_with_admin
 
 from .dependencies import (
     check_organization_admin_permission,
@@ -41,36 +42,16 @@ async def create_organization(
     # Validate unique slug
     await validate_unique_slug(db, request.slug)
 
-    # Create organization
-    org = Organization(
+    # Organization + the creator's active admin membership, one commit (the
+    # writer the hosted creation page shares).
+    org = await create_organization_with_admin(
+        db,
+        creator=current_user,
         name=request.name,
         slug=request.slug,
         description=request.description,
-        owner_id=current_user.id,
-        billing_email=request.billing_email or current_user.email,
-        billing_plan="free",
-        settings={},
-        org_metadata={},
+        billing_email=request.billing_email,
     )
-
-    db.add(org)
-    try:
-        await db.flush()
-        # Creation and the creator's active membership share one native commit.
-        db.add(
-            OrganizationMember(
-                organization_id=org.id,
-                user_id=current_user.id,
-                role="admin",
-                status="active",
-                joined_at=datetime.utcnow(),
-            )
-        )
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-    await db.refresh(org)
 
     # Get member count
     count_result = await db.execute(
