@@ -7,18 +7,18 @@ resources:
 - secrets.yaml
 - redis.yaml
 images:
-- digest: sha256:e9568136fbdad6d183f0bba65a037df836a64e4355c2014e014a8416bd55823a
+- digest: sha256:5e8d04dc4bfbba99d9421b895c24e17807741284225449d6ceb984739b7cb60f
   name: ghcr.io/madfam-org/janua-admin
   newName: ghcr.io/madfam-org/janua-admin
 - digest: sha256:79906f9e8ecbd229681d5a9641ab44e0bb878fe847ce1d38d497aff6569fa410
   name: ghcr.io/madfam-org/janua-api
   newName: ghcr.io/madfam-org/janua-api
-- digest: sha256:c5275bea19ac53502395620294a814e38254dce93b85ddbb30b1f3baf273d17b
+- digest: sha256:f97e692bec90c1acaca74c2272d5c51d95750c5fa94d071a346172d396330ba1
   name: ghcr.io/madfam-org/janua-dashboard
   newName: ghcr.io/madfam-org/janua-dashboard
 - digest: sha256:ad42b17e85d3b1c76135708f97319ae147155dd68168db1af0a263f142296fcb
   name: ghcr.io/madfam-org/janua-docs
   newName: ghcr.io/madfam-org/janua-docs
-- digest: sha256:c9c94faa17020a137954680e2b96ed8f3294cff8e05592ed005ba3f01cc6ee20
+- digest: sha256:3ada8143b579cdce5305e6b52bd868f94c9eeb37b01f1c21d619f7aba82735df
   name: ghcr.io/madfam-org/janua-website
   newName: ghcr.io/madfam-org/janua-website
