@@ -377,7 +377,7 @@ async def test_platform_admin_registers_reserved_clients(env, payload):
 # karafiel core/middleware/active_rfc.py), whatever the token's org_id, and
 # accepts `karafiel-app` alongside `karafiel-api` (JANUA_ADDITIONAL_AUDIENCES).
 # Dhanam's machine strategies, HCM's benchmark view, every platform's native COGS
-# MCP (RFC 0051) and Nauta's machine reads are platform edges.
+# MCP (RFC 0051) and Nauta's machine reads and Panal publisher are platform edges.
 MACHINE_EDGE_SCOPES = [
     "legal:employment-draft",
     "legal:contractor-draft",
@@ -387,7 +387,7 @@ MACHINE_EDGE_SCOPES = [
     "dhanam-cost-events:write",
     "dhanam-bank-ledger:read",
     "hcm-benchmarks:read",
-    # RFC 0051 native COGS MCP read scopes and Nauta's machine reads.
+    # RFC 0051 native COGS MCP reads and Nauta's read and publish scopes.
     "dhanam-cogs:read",
     "karafiel-cogs:read",
     "converge-dash-cogs:read",
@@ -398,6 +398,7 @@ MACHINE_EDGE_SCOPES = [
     "symbiosis-hcm-cogs:read",
     "nauta-labor-hours:read",
     "nauta-engagements:read",
+    "nauta-plinth-alerts:publish",
     # PhyndCRM's native MCP read scope (phynd-crm#131).
     "phynd-crm-pipeline:read",
 ]
@@ -495,6 +496,41 @@ async def test_platform_admin_widens_a_client_into_machine_edge_values(env):
     )
     assert response.status_code == 200, response.text
     assert response.json()["allowed_scopes"] == ["legal:contractor-draft"]
+
+
+async def test_platform_admin_registers_org_bound_panal_publisher(env, rs256):
+    audience = "nauta-api"
+    scope = "nauta-plinth-alerts:publish"
+    env.act_as(env.platform_admin)
+    created = await _create(
+        env,
+        _machine("panal-publisher-fixture", audience=audience, allowed_scopes=[scope]),
+        env.other_org.id,
+    )
+    assert created.status_code == 201
+    client = created.json()
+    assert client["organization_id"] == str(env.other_org.id)
+
+    response = await env.http.post(
+        TOKEN_URL,
+        data={
+            "grant_type": "client_credentials",
+            "client_id": client["client_id"],
+            "client_secret": client["client_secret"],
+            "scope": scope,
+        },
+    )
+    assert response.status_code == 200
+    token = response.json()
+    assert token["scope"] == scope
+    claims = jwt_manager.verify_token(token["access_token"], audience=audience)
+    assert claims is not None
+    assert claims["sub"] == f"service-account:{client['client_id']}"
+    assert claims["client_id"] == client["client_id"]
+    assert claims["token_use"] == "client_credentials"
+    assert claims["org_id"] == str(env.other_org.id)
+    assert claims["scope"] == scope
+    assert claims["is_admin"] is False
 
 
 async def test_refusal_precedes_the_duplicate_lookup(env):

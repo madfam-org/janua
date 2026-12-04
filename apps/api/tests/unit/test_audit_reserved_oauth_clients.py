@@ -51,6 +51,8 @@ def test_script_copy_of_the_registry_has_not_drifted():
         ("tenant", "janua-email", ["openid"]),
         ("tenant", None, ["hcm:admin"]),
         ("tenant", "tenant-api", ["hcm:hr"]),
+        ("tenant", None, ["nauta-plinth-alerts:publish"]),
+        ("tenant", None, ["nauta-plinth-alerts:publish-all"]),
         ("creator-census", "janua-connections", ["connections:delegate"]),
     ],
 )
