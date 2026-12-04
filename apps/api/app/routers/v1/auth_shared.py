@@ -17,7 +17,7 @@ from slowapi import Limiter
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth.authorize_resume import authorize_query
+from app.auth.authorize_resume import PRE_LOGIN_RESTART_PREFIX, authorize_query
 from app.auth.hosted_locale import DEFAULT_HOSTED_LOCALE, UI_LOCALES_PARAM, hidden_ui_locales_field
 from app.auth.magic_link_limits import enforce_magic_link_limits  # noqa: F401 (patch point)
 from app.auth.sessions_cookie import (
@@ -37,7 +37,8 @@ from app.core.redis import (
     ResilientRedisClient,
     get_redis,  # noqa: F401 (patch point)
 )
-from app.core.url_security import validate_redirect_url
+from app.core.redis_circuit_breaker import RedisUnavailableError
+from app.core.url_security import validate_oauth_redirect_uri, validate_redirect_url
 from app.models.system_settings import SettingKeys
 from app.routers.v1 import oauth
 from app.services.audit_logger import AuditEventType, AuditLogger
@@ -183,7 +184,13 @@ def _oauth_context_hidden_fields_html(
     return "".join(parts)
 
 
-async def _recover_authorize_url_from_client(client_id: str, db) -> Optional[str]:
+async def _recover_authorize_url_from_client(
+    client_id: str,
+    db,
+    *,
+    auth_request_id: Optional[str] = None,
+    redis: Optional[ResilientRedisClient] = None,
+) -> Optional[str]:
     """Send the user back to the CLIENT so it can start a fresh flow.
 
     This used to rebuild a synthetic /oauth/authorize URL from the client's
@@ -212,24 +219,48 @@ async def _recover_authorize_url_from_client(client_id: str, db) -> Optional[str
             redirect_uris = json.loads(redirect_uris)
         except json.JSONDecodeError:
             redirect_uris = []
-    if not redirect_uris:
+    if not isinstance(redirect_uris, list) or not redirect_uris:
         return None
 
-    # The origin of the registered callback is the product itself. Landing
-    # there re-enters the product's own sign-in entry point, which starts a
-    # complete authorize request (state + PKCE) that its callback can verify.
-    parsed = urlparse(redirect_uris[0])
-    if not parsed.scheme or not parsed.netloc:
-        return None
-    return f"{parsed.scheme}://{parsed.netloc}/"
+    if auth_request_id and redis is not None:
+        try:
+            saved = await redis.strict_get(PRE_LOGIN_RESTART_PREFIX + auth_request_id)
+        except RedisUnavailableError:
+            saved = None
+        if saved is not None:
+            try:
+                context = json.loads(saved)
+            except (TypeError, ValueError):
+                return None
+            if not isinstance(context, dict) or context.get("client_id") != client_id:
+                return None
+            target = context.get("redirect_uri")
+            if not isinstance(target, str) or not validate_oauth_redirect_uri(
+                target, redirect_uris
+            ):
+                return None
+            redirect_uris = [target]
+
+    # A fresh start uses the transaction's origin or an unambiguous legacy origin.
+    origins = set()
+    for uri in redirect_uris:
+        parsed = urlparse(uri)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username:
+            return None
+        origins.add(f"{parsed.scheme}://{parsed.netloc}/")
+    return next(iter(origins)) if len(origins) == 1 else None
 
 
-def _login_expired_url(*, client_id: Optional[str], locale: str) -> str:
+def _login_expired_url(
+    *, client_id: Optional[str], locale: str, auth_request_id: Optional[str] = None
+) -> str:
     """The GET page a sign-in POST sends the browser to when its request is gone
     and cannot be restarted from here (see login_form)."""
     params: dict[str, str] = {}
     if client_id:
         params["client_id"] = client_id
+        if auth_request_id:
+            params["auth_request_id"] = auth_request_id
     if locale != DEFAULT_HOSTED_LOCALE:
         params[UI_LOCALES_PARAM] = locale
     query = f"?{urlencode(params)}" if params else ""
@@ -324,7 +355,9 @@ async def _resolve_oauth_redirect_target(
                 pass
         # Redis lost the params — try the client's registered origin.
         if client_id:
-            recovered = await _recover_authorize_url_from_client(client_id, db)
+            recovered = await _recover_authorize_url_from_client(
+                client_id, db, auth_request_id=auth_request_id, redis=redis
+            )
             if recovered:
                 return recovered
         return "/"

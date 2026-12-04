@@ -47,6 +47,7 @@ from app.auth.hosted_locale import (
     hosted_locale,
     html_lang,
 )
+from app.auth.tenant_login_context import LoginRequestExpired
 from app.database import get_db
 
 logger = structlog.get_logger()
@@ -91,6 +92,7 @@ _HOSTED_ROUTE = re.compile(
 
 _REASON = re.compile(r"[a-z][a-z0-9_]{0,47}")
 _REQUEST_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
+_AUTH_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _CLIENT_ID = re.compile(r"[A-Za-z0-9._:~-]{1,255}")
 
 _STATUS_REASONS = {
@@ -227,6 +229,10 @@ def hosted_refusal_response(request: Request, exc: Any, status_code: int) -> Opt
     params = {"reason": reason, "status": str(int(status_code))}
     if client_id:
         params["client_id"] = client_id
+        if reason == LoginRequestExpired.reason:
+            auth_request_id = _request_value(request, "auth_request_id")
+            if auth_request_id and _AUTH_REQUEST_ID.fullmatch(auth_request_id):
+                params["auth_request_id"] = auth_request_id
     if locale != DEFAULT_HOSTED_LOCALE:
         params[UI_LOCALES_PARAM] = locale
     if _REQUEST_ID.fullmatch(request_id):
@@ -339,10 +345,20 @@ async def hosted_error_page(request: Request, db=Depends(get_db)):
     restart = None
     client_id = query.get("client_id")
     if client_id and _CLIENT_ID.fullmatch(client_id):
-        from app.routers.v1.auth import _recover_authorize_url_from_client
+        from app.routers.v1 import auth_shared
 
         try:
-            restart = await _recover_authorize_url_from_client(client_id, db)
+            auth_request_id = query.get("auth_request_id")
+            if (
+                reason == LoginRequestExpired.reason
+                and auth_request_id
+                and _AUTH_REQUEST_ID.fullmatch(auth_request_id)
+            ):
+                restart = await auth_shared._recover_authorize_url_from_client(
+                    client_id, db, auth_request_id=auth_request_id, redis=await auth_shared.get_redis()
+                )
+            else:
+                restart = await auth_shared._recover_authorize_url_from_client(client_id, db)
         except Exception as exc:  # the page must render even if the lookup fails
             logger.warning(
                 "auth.hosted_error_page.restart_lookup_failed", error_type=type(exc).__name__

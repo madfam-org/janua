@@ -23,6 +23,7 @@ import json
 import uuid
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
 
 import fakeredis.aioredis
 import pytest
@@ -282,6 +283,77 @@ async def test_expired_page_restarts_at_the_registered_origin_only(env):
     assert "Sign-in session expired" in english.text and "Start signing in again" in english.text
 
 
+async def test_expired_transaction_restarts_on_its_own_registered_origin(env):
+    from app.routers.v1.auth_magic_link import _oauth_continuation_url
+
+    erp_callback = "https://erp.test/api/auth/callback"
+    erp_origin = "https://erp.test/"
+    async with env.factory() as db:
+        client = (
+            await db.execute(select(OAuthClient).where(OAuthClient.client_id == CLIENT))
+        ).scalar_one()
+        client.redirect_uris = [CALLBACK, erp_callback]
+        await db.commit()
+
+    authorize = await env.http.get(
+        "/api/v1/oauth/authorize",
+        params={
+            "response_type": "code",
+            "client_id": CLIENT,
+            "redirect_uri": erp_callback,
+            "scope": "openid profile email",
+            "state": "synthetic-state",
+            "code_challenge": "c" * 43,
+            "code_challenge_method": "S256",
+        },
+    )
+    assert authorize.status_code == 302
+    login = authorize.headers["location"]
+    request_id = parse_qs(urlsplit(login).query)["auth_request_id"][0]
+    await env.redis.strict_delete(f"oauth:pre_login:{request_id}")
+
+    stale_page = await env.http.get(login)
+    assert stale_page.status_code == 302 and stale_page.headers["location"] == erp_origin
+    forged_client = await _post(env, request_id=request_id, client_id="synthetic-unbound")
+    assert forged_client.headers["location"].startswith("/api/v1/auth/login-expired?")
+    assert not forged_client.headers.get_list("set-cookie")
+    assert await _sessions(env) == []
+
+    async with env.factory() as db:
+        continuation = await _oauth_continuation_url(
+            auth_request_id=request_id, client_id=CLIENT, next_url=None, redis=env.redis, db=db
+        )
+    assert continuation == erp_origin
+    resumed = await _post(env, request_id=request_id, next="https://outside.test/")
+    assert resumed.status_code == 303 and resumed.headers["location"] == erp_origin
+    expired = await env.http.get(
+        "/api/v1/auth/login-expired", params={"client_id": CLIENT, "auth_request_id": request_id}
+    )
+    assert f'href="{erp_origin}"' in expired.text and APP_ORIGIN not in expired.text
+
+    reset = await env.http.post(
+        "/api/v1/auth/forgot-password-form",
+        data={"email": env.user.email, "client_id": CLIENT, "auth_request_id": request_id},
+        headers={"sec-fetch-mode": "navigate"},
+    )
+    assert reset.status_code == 303
+    reset_error = await env.http.get(reset.headers["location"])
+    assert f'href="{erp_origin}"' in reset_error.text and APP_ORIGIN not in reset_error.text
+
+    no_context = await env.http.get("/api/v1/auth/login-expired", params={"client_id": CLIENT})
+    assert "Start signing in again" not in no_context.text
+    async with env.factory() as db:
+        client = (
+            await db.execute(select(OAuthClient).where(OAuthClient.client_id == CLIENT))
+        ).scalar_one()
+        client.redirect_uris = [CALLBACK]
+        await db.commit()
+    removed = await env.http.get(
+        "/api/v1/auth/login-expired", params={"client_id": CLIENT, "auth_request_id": request_id}
+    )
+    assert "Start signing in again" not in removed.text
+
+
 async def test_gone_request_needing_a_second_factor_issues_nothing(env):
     async with env.factory() as db:
         db.add(
@@ -294,7 +366,7 @@ async def test_gone_request_needing_a_second_factor_issues_nothing(env):
     _not_the_error_body(response)
     assert response.status_code == 303
     assert response.headers["location"] == (
-        f"/api/v1/auth/login-expired?client_id={CLIENT}&ui_locales=es"
+        f"/api/v1/auth/login-expired?client_id={CLIENT}&auth_request_id=never-stored&ui_locales=es"
     )
     assert not response.headers.get_list("set-cookie")
     assert await _sessions(env) == []
