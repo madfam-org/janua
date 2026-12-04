@@ -19,6 +19,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.authentication_assurance import has_mfa_assurance
+from app.auth.authorize_resume import remember_pre_login_restart
 from app.auth.hosted_locale import UI_LOCALES_PARAM, hosted_locale, page_locale, with_ui_locales
 from app.auth.hosted_replay import ensure_browser_cookie
 from app.auth.invite_only_page import render_invite_only_refusal
@@ -348,6 +349,7 @@ async def authorize_get(
             json.dumps(pre_login_data),
             ex=600,  # 10 minutes TTL
         )
+        await remember_pre_login_restart(redis, pre_login_id, client_id, redirect_uri)
 
         # Pass only the opaque ID plus display-only params to the login page
         login_param_values = {
@@ -495,6 +497,7 @@ async def authorize_get(
             "ui_locales": mfa_ui_locale,
         }
         await redis.strict_set("oauth:pre_login:" + pre_login_id, json.dumps(pending), ex=600)
+        await remember_pre_login_restart(redis, pre_login_id, client_id, redirect_uri)
         auth_time = authentication_assurance.get("auth_time")
         if isinstance(auth_time, int) and 0 <= time.time() - auth_time <= 300:
             from app.auth.hosted_security import start_factor_flow

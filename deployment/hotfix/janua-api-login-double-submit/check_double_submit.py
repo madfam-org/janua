@@ -240,7 +240,12 @@ def _login_form_answers_a_gone_request_with_a_page() -> bool:
     return (
         "except LoginRequestExpired:" in source
         and "request_gone = True" in source
-        and "url=_login_expired_url(client_id=client_id, locale=locale), status_code=303" in source
+        and re.search(
+            r"\burl\s*=\s*_login_expired_url\(\s*client_id=client_id,\s*locale=locale"
+            r"(?:,\s*auth_request_id=auth_request_id)?\s*,?\s*\),\s*status_code=303\b",
+            source,
+        )
+        is not None
         and 'await redis.get(f"oauth:pre_login:{auth_request_id}")' not in source
     )
 

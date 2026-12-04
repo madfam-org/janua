@@ -63,17 +63,11 @@ from ...models import ActivityLog, User, UserStatus
 async def login_expired_page(
     client_id: Optional[str] = None,
     ui_locales: Optional[str] = None,
+    auth_request_id: Optional[str] = None,
     db=Depends(get_db),
+    redis: ResilientRedisClient = Depends(_auth_shared.get_redis),
 ):
-    """«This sign-in request is no longer valid», as a GET page (2026-11-19).
-
-    The hosted sign-in POST lands here (303) when its pending request is gone
-    and no registered client can restart it, so the person sees a page, not the
-    error body, and a refresh does not submit the form again. The one button
-    opens the client's registered origin (looked up here from the registered
-    client, never taken from the request), which starts a fresh sign-in; an
-    unknown or inactive client gets the words alone.
-    """
+    """Show an expired-request page with a fresh start at the registered origin."""
     import html as _html
 
     from fastapi.responses import HTMLResponse
@@ -82,7 +76,9 @@ async def login_expired_page(
     c = hosted_copy(locale)
     restart = None
     if client_id and len(client_id) <= 255:
-        restart = await _recover_authorize_url_from_client(client_id, db)
+        restart = await _recover_authorize_url_from_client(
+            client_id, db, auth_request_id=auth_request_id, redis=redis
+        )
     button = ""
     if restart:
         button = (
@@ -152,7 +148,9 @@ async def login_page(
     if auth_request_id and client_id:
         stored_data = await redis.get(f"oauth:pre_login:{auth_request_id}")
         if not stored_data:
-            recovered = await _recover_authorize_url_from_client(client_id, db)
+            recovered = await _recover_authorize_url_from_client(
+                client_id, db, auth_request_id=auth_request_id, redis=redis
+            )
             if recovered:
                 logger.info(
                     "login_page.stale_auth_request_restarted",
@@ -429,11 +427,8 @@ async def login_form(
     if not auth_request_id:
         selected_client, _ = await login_client_context(db, redis, client_id=client_id)
     elif request_gone:
-        # The request is gone, so nothing binds this POST to a client but the
-        # form's own `client_id`: the same footing as a sign-in that starts
-        # fresh at that client. login_client_context still requires a
-        # registered, active client, and the identity pool below is that
-        # client's; the browser can only be sent to its registered origin.
+        # A restart must match the stored client and callback when available.
+        # The password is still checked against the active client's user pool.
         recovered = None
         if client_id:
             try:
@@ -441,7 +436,9 @@ async def login_form(
             except HTTPException:
                 selected_client = None
             if selected_client is not None:
-                recovered = await _recover_authorize_url_from_client(client_id, db)
+                recovered = await _recover_authorize_url_from_client(
+                    client_id, db, auth_request_id=auth_request_id, redis=redis
+                )
         if not recovered:
             logger.warning(
                 "login_form.redirect_branch",
@@ -449,7 +446,10 @@ async def login_form(
                 client_id_present=bool(client_id),
             )
             return RedirectResponse(
-                url=_login_expired_url(client_id=client_id, locale=locale), status_code=303
+                url=_login_expired_url(
+                    client_id=client_id, locale=locale, auth_request_id=auth_request_id
+                ),
+                status_code=303,
             )
         safe_next = recovered
         redirect_branch = "redis_miss_oauth_recovered"
@@ -498,7 +498,10 @@ async def login_form(
             # A second factor continues a pending request; this one is gone.
             # Nothing is issued: the GET page restarts sign-in at the client.
             return RedirectResponse(
-                url=_login_expired_url(client_id=client_id, locale=locale), status_code=303
+                url=_login_expired_url(
+                    client_id=client_id, locale=locale, auth_request_id=auth_request_id
+                ),
+                status_code=303,
             )
         return await start_factor_flow(
             request,

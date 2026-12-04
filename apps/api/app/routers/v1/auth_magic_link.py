@@ -452,7 +452,9 @@ async def _oauth_continuation_url(
                     error=str(exc),
                 )
         if client_id:
-            return await _recover_authorize_url_from_client(client_id, db)
+            return await _recover_authorize_url_from_client(
+                client_id, db, auth_request_id=auth_request_id, redis=redis
+            )
         return None
     safe_next = _auth_shared.validate_redirect_url(next_url or "/", default_url="/")
     return safe_next if safe_next.startswith(("http://", "https://")) else f"{base}{safe_next}"
