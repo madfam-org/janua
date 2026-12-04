@@ -4,8 +4,8 @@ deployment/hotfix/janua-api-reservations-2 builds the image production runs plus
 the reservation registry from main (janua#799, #800, #801), because the
 promotion hold (scripts/staging/promotion_runtime_guard.py) blocks normal
 promotions. These tests keep the Dockerfile and its workflow from quietly
-widening, and pin that the registry in this checkout only adds reservations to
-the one production runs.
+widening, pin the recorded hotfix's additions and require the current registry
+to retain those reservations.
 """
 
 from __future__ import annotations
@@ -168,10 +168,8 @@ def _registry_at(ref: str) -> str:
     ).stdout
 
 
-def test_the_registry_in_this_checkout_only_adds_the_expected_reservations():
-    """Production's copy (RESERVED_SOURCE) against this checkout: every value
-    production reserves is still reserved, and the additions are exactly the
-    four this hotfix exists for."""
+def test_the_recorded_hotfix_only_adds_the_expected_reservations():
+    """The signed hotfix has only its reviewed additions, and main retains them."""
     from app.core import reserved_oauth_boundaries as now
 
     namespace: dict = {}
@@ -179,12 +177,17 @@ def test_the_registry_in_this_checkout_only_adds_the_expected_reservations():
     # The production copy imports consent_purposes as this checkout does.
     exec(compile(source, "reserved_oauth_boundaries@production", "exec"), namespace)
     before_aud, before_scope = namespace["RESERVED_AUDIENCES"], namespace["RESERVED_SCOPES"]
-    assert before_aud <= now.RESERVED_AUDIENCES, sorted(before_aud - now.RESERVED_AUDIENCES)
-    assert before_scope <= now.RESERVED_SCOPES, sorted(before_scope - now.RESERVED_SCOPES)
-    assert set(now.RESERVED_AUDIENCES - before_aud) == EXPECTED_ADDED["audiences"]
-    assert set(now.RESERVED_SCOPES - before_scope) == EXPECTED_ADDED["scopes"]
+    built = re.search(r"^\| Built by \| .*`main` `([0-9a-f]{7,40})`", (HOTFIX / "README.md").read_text(), re.M)
+    assert built, "the exception record must pin the hotfix source"
+    hotfix: dict = {}
+    exec(compile(_registry_at(built.group(1)), "reserved_oauth_boundaries@hotfix", "exec"), hotfix)
+    hotfix_aud, hotfix_scope = hotfix["RESERVED_AUDIENCES"], hotfix["RESERVED_SCOPES"]
+    assert before_aud <= hotfix_aud <= now.RESERVED_AUDIENCES
+    assert before_scope <= hotfix_scope <= now.RESERVED_SCOPES
+    assert set(hotfix_aud - before_aud) == EXPECTED_ADDED["audiences"]
+    assert set(hotfix_scope - before_scope) == EXPECTED_ADDED["scopes"]
     for name in ("RESERVED_AUDIENCE_PREFIXES", "RESERVED_SCOPE_SUFFIXES", "FIRST_PARTY_NAME_PREFIXES"):
-        assert namespace[name] == getattr(now, name), name
+        assert namespace[name] == hotfix[name] == getattr(now, name), name
 
 
 def test_promotion_hold_is_untouched():

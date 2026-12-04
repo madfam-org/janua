@@ -107,7 +107,12 @@ else:
   `symbiosis-hcm-cogs:read`) and Nauta's other machine reads
   (`nauta-labor-hours:read`, HCM's labor client only, and
   `nauta-engagements:read`) are reserved too, with the audiences
-  `converge-dash` and `nauta-api`. PhyndCRM's native MCP read scope
+  `converge-dash` and `nauta-api`. Janua also reserves
+  `nauta-plinth-alerts:publish` for platform-approved Panal snapshot publishers
+  using an organization-bound confidential client with audience `nauta-api`.
+  The resulting token carries the client's signed `org_id`. Nauta checks that
+  claim against its approved client, module, and organization binding before
+  accepting a snapshot. PhyndCRM's native MCP read scope
   `phynd-crm-pipeline:read` (audience `phynd-crm`; contacts, leads, open
   tasks, deals and pipelines, read only) is reserved like
   `phynd-crm-engagements:read`: PhyndCRM matches it exactly, pins the token's

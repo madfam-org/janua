@@ -3,10 +3,9 @@
 deployment/hotfix/janua-api-contain-roles-guest builds the image production
 runs plus janua#826, because the promotion hold
 (scripts/staging/promotion_runtime_guard.py) blocks normal promotions. These
-tests keep the Dockerfile and its workflow from quietly widening, pin that this
-checkout's changed files differ from production's copies by exactly the
-reviewed hunks, and run the behaviour check the workflow runs in the built
-image.
+tests keep the Dockerfile and its workflow from quietly widening, pin that the
+recorded hotfix source differs from its base by exactly the reviewed hunks, and
+run the behaviour check the workflow runs in the built image.
 """
 
 from __future__ import annotations
@@ -32,10 +31,8 @@ COPIED = {
 }
 # (production's copy as `source key:path`, the file the image gets, the reviewed hunk)
 HUNKS = [
-    ("RES2_SOURCE", "apps/api/app/core/reserved_oauth_boundaries.py",
-     ROOT / "apps/api/app/core/reserved_oauth_boundaries.py", "reserved.diff"),
-    ("BASE_SOURCE", "apps/api/app/routers/v1/guest.py",
-     ROOT / "apps/api/app/routers/v1/guest.py", "guest.diff"),
+    ("RES2_SOURCE", "apps/api/app/core/reserved_oauth_boundaries.py", "reserved.diff"),
+    ("BASE_SOURCE", "apps/api/app/routers/v1/guest.py", "guest.diff"),
 ]
 
 def _instructions() -> list[str]:
@@ -173,16 +170,25 @@ def test_workflow_checks_source_delta_and_behaviour_before_signing():
 def test_the_changed_files_differ_from_production_by_exactly_the_reviewed_hunks():
     """Computed with the same `git diff --no-index -U3` the workflow runs (diff(1)
     groups hunks differently on Mac and Linux), bytes end to end."""
-    for source_key, prod_path, image_file, diff_name in HUNKS:
+    built = re.search(r"`main` `([0-9a-f]{7,40})`", _record("Built by"))
+    assert built, "the exception record must pin the hotfix source"
+    for source_key, prod_path, diff_name in HUNKS:
         base = subprocess.run(
             ["git", "show", f"{WORKFLOW['env'][source_key]}:{prod_path}"],
             cwd=ROOT, check=True, capture_output=True,
         ).stdout
-        with tempfile.NamedTemporaryFile("wb", suffix=".py") as handle:
+        image_source = subprocess.run(
+            ["git", "show", f"{built.group(1)}:{prod_path}"],
+            cwd=ROOT, check=True, capture_output=True,
+        ).stdout
+        with (tempfile.NamedTemporaryFile("wb", suffix=".py") as handle,
+              tempfile.NamedTemporaryFile("wb", suffix=".py") as image_file):
             handle.write(base)
             handle.flush()
+            image_file.write(image_source)
+            image_file.flush()
             out = subprocess.run(
-                ["git", "diff", "--no-index", "--no-color", "-U3", handle.name, str(image_file)],
+                ["git", "diff", "--no-index", "--no-color", "-U3", handle.name, image_file.name],
                 capture_output=True,
             ).stdout
         assert out[out.index(b"@@"):] == (HOTFIX / diff_name).read_bytes(), diff_name

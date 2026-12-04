@@ -123,6 +123,7 @@ def test_consent_purpose_audiences_and_names_are_reserved_by_construction():
         "symbiosis-hcm-cogs:read",
         "nauta-labor-hours:read",
         "nauta-engagements:read",
+        "nauta-plinth-alerts:publish",
         " nauta-labor-hours:read ",
     ],
 )
@@ -157,6 +158,8 @@ def test_reserved_scopes(scope):
         "nauta:labor-hours:read",
         "nauta.cogs:read",
         "selva-cogs:write",
+        "nauta-plinth-alerts:publish-all",
+        "nauta-plinth-alerts:read",
     ],
 )
 def test_ordinary_scopes(scope):

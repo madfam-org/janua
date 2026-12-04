@@ -221,6 +221,7 @@ CONSUMER_MACHINE_SCOPES: dict[str, str] = {
     # Nauta's other machine reads (nauta apps/web/src/lib/machine-reads.ts).
     "nauta-labor-hours:read": "nauta apps/web/src/app/api/internal/labor-hours/route.ts (nauta#359)",
     "nauta-engagements:read": "nauta apps/web/src/app/api/internal/engagements/route.ts (nauta#358)",
+    "nauta-plinth-alerts:publish": "nauta apps/web/src/app/api/internal/erp-notifications/route.ts",
 }
 
 #: audience -> where a consumer accepts it on machine-reachable routes.

@@ -128,6 +128,7 @@ RESERVED_SCOPES = frozenset(
         "symbiosis-hcm-cogs:read",
         "nauta-engagements:read",
         "nauta-labor-hours:read",
+        "nauta-plinth-alerts:publish",
     }
 )
 RESERVED_SCOPE_SUFFIXES = (":admin",)

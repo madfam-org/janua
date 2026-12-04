@@ -199,12 +199,16 @@ COGS_READ_SCOPES: frozenset[str] = frozenset(
     }
 )
 
-#: Nauta's other machine reads (audience ``nauta-api``, nauta
-#: ``apps/web/src/lib/machine-reads.ts``). ``nauta-labor-hours:read`` returns
-#: logged hours per engagement and PERSON (RFC 0050 ruling C10), for Symbiosis
-#: HCM's labor client only; ``nauta-engagements:read`` lists MADFAM's
-#: engagement registry. Nauta reads neither on the token's organization.
-NAUTA_SCOPES: frozenset[str] = frozenset({"nauta-engagements:read", "nauta-labor-hours:read"})
+#: Nauta's machine edges (audience ``nauta-api``). ``nauta-labor-hours:read``
+#: returns logged hours per engagement and person for Symbiosis HCM's labor
+#: client (RFC 0050 ruling C10). ``nauta-engagements:read`` lists MADFAM's
+#: engagements. These reads are not scoped to the token's organization.
+#: ``nauta-plinth-alerts:publish`` is for platform-governed, org-bound Panal
+#: publishers. Nauta checks the token's signed org_id and the approved
+#: client-to-module and organization binding before accepting a snapshot.
+NAUTA_SCOPES: frozenset[str] = frozenset(
+    {"nauta-engagements:read", "nauta-labor-hours:read", "nauta-plinth-alerts:publish"}
+)
 
 #: asset-shells (AAS store) scopes (audience ``asset-shells-api``).
 #: ``publish-types`` writes tenant-less type shells (platform-admin clients);
