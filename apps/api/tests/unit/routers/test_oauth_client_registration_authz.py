@@ -281,6 +281,22 @@ async def test_unbound_interactive_client_is_unchanged_for_any_account(env):
     assert response.json()["organization_id"] is None
 
 
+async def test_public_client_registration_returns_metadata_without_a_secret(env):
+    env.act_as(env.outsider)
+    payload = _interactive(is_confidential=False, grant_types=["authorization_code"])
+    response = await _create(env, payload)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["is_confidential"] is False
+    assert body["is_active"] is True
+    assert body["organization_id"] is None
+    assert body["client_secret"] is None
+    assert body["grant_types"] == payload["grant_types"]
+    assert body["redirect_uris"] == payload["redirect_uris"]
+    row = await env.client_row(body["id"])
+    assert row is not None and row.is_confidential is False
+
+
 async def test_self_service_cannot_mark_a_public_client_first_party(env):
     """The self-service path (any signed-in account, no organization) cannot
     register a public client with `madfam:silent_auth`, nor add it later."""
