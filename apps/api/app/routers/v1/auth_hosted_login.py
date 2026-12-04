@@ -17,6 +17,10 @@ from sqlalchemy.orm import Session
 from app.auth.authorize_resume import authorize_query
 from app.auth.hosted_locale import hosted_copy, page_locale, ui_locales_query
 from app.auth.hosted_locale import html_lang as hosted_html_lang
+from app.auth.hosted_presentation import (
+    is_madfam_erp_presentation,
+    madfam_erp_presentation_for_pending_request,
+)
 from app.auth.hosted_replay import (
     browser_binding_hash,
     ensure_browser_cookie,
@@ -38,11 +42,10 @@ from app.routers.v1.auth_hosted_pages import (
     _hosted_login_page_html,
     _login_page_switch_url,
     _render_mfa_challenge_page,
+    _render_password_retry_page,
 )
 from app.routers.v1.auth_shared import (
     HOSTED_FORM_SCRIPT,
-    HOSTED_FORM_SCRIPT_TAG,
-    _busy_label_attr,
     _login_expired_url,
     _oauth_context_hidden_fields_html,
     _recover_authorize_url_from_client,
@@ -145,6 +148,7 @@ async def login_page(
 
     # Stale bookmarked login URLs carry an expired auth_request_id. Restart the
     # OAuth flow instead of rendering a form that cannot complete.
+    stored_data = None
     if auth_request_id and client_id:
         stored_data = await redis.get(f"oauth:pre_login:{auth_request_id}")
         if not stored_data:
@@ -196,6 +200,9 @@ async def login_page(
         switch_url=switch_url,
         locale=locale,
         privacy_notice_url=client_privacy_notice_url(client_id),
+        madfam_erp=await madfam_erp_presentation_for_pending_request(
+            stored_data, db, request_client_id=client_id
+        ),
     )
     if client_id or auth_request_id:
         import html as html_module
@@ -248,8 +255,6 @@ async def login_form(
     with urlencode() that caused redirect loops. Falls back to the 'next' param for
     non-OAuth logins.
     """
-    import html
-
     from fastapi.responses import HTMLResponse, RedirectResponse
 
     from app.auth.tenant_login_context import (
@@ -281,6 +286,7 @@ async def login_form(
     redirect_branch = "non_oauth"
     request_gone = False
     selected_client = None
+    madfam_erp = False
     if auth_request_id:
         try:
             selected_client, auth_params = await login_client_context(
@@ -295,6 +301,7 @@ async def login_form(
                 client_id_present=bool(client_id),
             )
         else:
+            madfam_erp = is_madfam_erp_presentation(auth_params, selected_client)
             # Reconstruct the authorize URL fresh from the stored parameters
             # (the shared list in app/auth/authorize_resume.py, which includes
             # the RFC 8707 `resource`). Only non-None parameters.
@@ -322,107 +329,16 @@ async def login_form(
         ui_locale=locale,
     )
 
-    # Helper to return error page
     def make_error_page(error_message: str) -> HTMLResponse:
-        error_html = f"""
-<!DOCTYPE html>
-<html lang="{hosted_html_lang(locale)}">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{copy["sign_in_title"]}</title>{HOSTED_FORM_SCRIPT_TAG}
-    <style>
-        * {{ box-sizing: border-box; margin: 0; padding: 0; }}
-        body {{
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            min-height: 100vh;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-        }}
-        .login-container {{
-            background: white;
-            border-radius: 16px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-            padding: 40px;
-            width: 100%;
-            max-width: 400px;
-        }}
-        .logo {{ text-align: center; margin-bottom: 30px; }}
-        .logo h1 {{ font-size: 28px; color: #333; margin-bottom: 8px; }}
-        .logo p {{ color: #666; font-size: 14px; }}
-        .form-group {{ margin-bottom: 20px; }}
-        label {{ display: block; margin-bottom: 6px; color: #333; font-weight: 500; font-size: 14px; }}
-        input[type="email"], input[type="password"] {{
-            width: 100%;
-            padding: 12px 16px;
-            border: 2px solid #e1e5eb;
-            border-radius: 8px;
-            font-size: 16px;
-        }}
-        input:focus {{ outline: none; border-color: #667eea; }}
-        button {{
-            width: 100%;
-            padding: 14px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-        }}
-        .error {{
-            background: #fee;
-            color: #c00;
-            padding: 12px 16px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-            font-size: 14px;
-        }}
-        .footer {{ text-align: center; margin-top: 24px; color: #666; font-size: 12px; }}
-    </style>
-</head>
-<body>
-    <div class="login-container">
-        <div class="logo">
-            <h1>&#128274; Janua</h1>
-            <p>{copy["tagline"]}</p>
-        </div>
-        <div class="error">{html.escape(error_message)}</div>
-        <form method="POST" action="/api/v1/auth/login-form"{_busy_label_attr(copy["busy_signing_in"])}>
-            {error_hidden_field}
-            <div class="form-group">
-                <label for="email">{copy["email_label"]}</label>
-                <input type="email" id="email" name="email" value="{html.escape(email)}" required autofocus>
-            </div>
-            <div class="form-group">
-                <label for="password">{copy["password_label"]}</label>
-                <input type="password" id="password" name="password" required>
-                <div style="text-align:right;margin-top:6px"><a href="/api/v1/auth/forgot-password{ui_locales_query(locale)}" style="color:#667eea;font-size:13px;text-decoration:none">{copy["forgot_password"]}</a></div>
-            </div>
-            <button type="submit">{copy["sign_in_button"]}</button>
-        </form>
-        <div class="footer">{copy["footer"]}</div>
-    </div>
-</body>
-</html>
-"""
-        if client_id or auth_request_id:
-            recovery = "/api/v1/auth/forgot-password?" + urlencode(
-                {
-                    "ui_locales": locale,
-                    "client_id": client_id or "",
-                    "auth_request_id": auth_request_id or "",
-                }
-            )
-            error_html = error_html.replace(
-                "/api/v1/auth/forgot-password" + ui_locales_query(locale),
-                html.escape(recovery, quote=True),
-            )
-        return HTMLResponse(content=error_html, status_code=401)
+        return _render_password_retry_page(
+            email=email,
+            error_message=error_message,
+            auth_request_id=auth_request_id,
+            client_id=client_id,
+            hidden_fields=error_hidden_field,
+            locale=locale,
+            madfam_erp=madfam_erp,
+        )
 
     if not auth_request_id:
         selected_client, _ = await login_client_context(db, redis, client_id=client_id)
@@ -479,7 +395,9 @@ async def login_form(
         return make_error_page(copy["invalid_credentials"])
 
     # Verify password
-    if not user.password_hash or not _auth_shared.AuthService.verify_password(password, user.password_hash):
+    if not user.password_hash or not _auth_shared.AuthService.verify_password(
+        password, user.password_hash
+    ):
         # Record failed attempt
         ip_address = request.client.host if request.client else None
         is_now_locked, lock_seconds = await AccountLockoutService.record_failed_attempt(
@@ -562,7 +480,9 @@ async def _legacy_mfa_replay(request, db, redis, used_key, binding_hash):
 
     from fastapi.responses import RedirectResponse
 
-    replay = await replay_payload(redis, LEGACY_MFA_REPLAY_KIND, used_key, binding_hash=binding_hash)
+    replay = await replay_payload(
+        redis, LEGACY_MFA_REPLAY_KIND, used_key, binding_hash=binding_hash
+    )
     if replay is None:
         return None
     result = await db.execute(
@@ -768,7 +688,9 @@ async def login_form_mfa(
         await redis.strict_delete(used_key)
         await revoke_replay(redis, LEGACY_MFA_REPLAY_KIND, used_key)
         raise
-    await _auth_shared.log_activity(db, str(user.id), "signin", {"method": "oauth_form", "mfa": "totp"}, request)
+    await _auth_shared.log_activity(
+        db, str(user.id), "signin", {"method": "oauth_form", "mfa": "totp"}, request
+    )
 
     safe_next = await _resolve_oauth_redirect_target(
         auth_request_id=auth_request_id,

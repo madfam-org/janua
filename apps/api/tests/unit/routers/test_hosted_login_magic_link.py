@@ -21,6 +21,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs, urlparse
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -29,12 +30,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app.auth.hosted_presentation import MADFAM_ERP_CALLBACK
 from app.auth.login_method import effective_login_method, normalize_login_method
 from app.config import settings
 from app.core.redis import get_redis
 from app.database import get_db
 from app.main import app
-from app.models import Base, MagicLink, User
+from app.models import Base, MagicLink, OAuthClient, User
 from app.routers.v1 import auth_shared
 from app.routers.v1.oauth_provider import authorize_get
 
@@ -186,6 +188,159 @@ async def test_unknown_method_is_ignored(hosted_client):
     assert PASSWORD_FORM_ACTION in resp.text
 
 
+@pytest_asyncio.fixture
+async def madfam_erp_transaction(hosted_client, monkeypatch):
+    client_id = "synthetic-erp-client"
+    monkeypatch.setattr(settings, "HOSTED_MADFAM_ERP_CLIENT_ID", client_id)
+    async with hosted_client.__dict__["_sessions"]() as db:
+        db.add(
+            OAuthClient(
+                created_by=uuid4(),
+                client_id=client_id,
+                name="Synthetic portal",
+                client_secret_hash="unused",
+                client_secret_prefix="unused",
+                redirect_uris=[
+                    MADFAM_ERP_CALLBACK,
+                    "https://erp.creatumundo.mx/api/auth/callback/janua",
+                ],
+            )
+        )
+        await db.commit()
+    return {
+        "response_type": "code",
+        "client_id": client_id,
+        "redirect_uri": MADFAM_ERP_CALLBACK,
+        "scope": "openid email",
+        "state": "synthetic-state",
+        "code_challenge": "abc",
+        "code_challenge_method": "S256",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("method", "locale", "title", "action"),
+    [
+        ("password", "es", "Iniciar sesión", PASSWORD_FORM_ACTION),
+        ("magic_link", "en", "Sign in", MAGIC_FORM_ACTION),
+    ],
+)
+async def test_erp_profile_uses_the_stored_callback_for_either_method(
+    hosted_client, madfam_erp_transaction, method, locale, title, action
+):
+    pending = json.dumps(madfam_erp_transaction)
+    redis = hosted_client.__dict__["_redis"]
+    await redis.set("oauth:pre_login:erp-request", pending)
+    resp = await hosted_client.get(
+        LOGIN_URL,
+        params={
+            "auth_request_id": "erp-request",
+            "client_id": madfam_erp_transaction["client_id"],
+            "client_name": "Untrusted display name",
+            "login_method": method,
+            "ui_locales": locale,
+        },
+    )
+    assert resp.status_code == 200
+    assert f"<title>{title} - MADFAM ERP</title>" in resp.text
+    assert f"<h1>{title}</h1>" in resp.text
+    assert '<p class="erp-brand-label">MADFAM ERP</p>' in resp.text
+    assert 'src="data:image/png;base64,' in resp.text
+    assert action in resp.text
+    assert "auth_request_id=erp-request" in resp.text
+    assert await redis.get("oauth:pre_login:erp-request") == pending
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "callback",
+    [
+        "https://erp.creatumundo.mx/api/auth/callback/janua",
+        "https://erp.madfam.io/api/auth/callback",
+        "https://erp.madfam.io/api/auth/callback/janua?other=1",
+    ],
+)
+async def test_erp_profile_does_not_follow_other_registered_callbacks(
+    hosted_client, madfam_erp_transaction, callback
+):
+    await hosted_client.__dict__["_redis"].set(
+        "oauth:pre_login:other-request",
+        json.dumps({**madfam_erp_transaction, "redirect_uri": callback}),
+    )
+    resp = await hosted_client.get(
+        LOGIN_URL,
+        params={
+            "auth_request_id": "other-request",
+            "client_id": madfam_erp_transaction["client_id"],
+            "redirect_uri": MADFAM_ERP_CALLBACK,
+            "branding": "madfam-erp",
+            "client_name": "Fake ERP",
+        },
+    )
+    assert resp.status_code == 200
+    assert "<title>Sign in - Janua</title>" in resp.text
+    assert 'class="erp-brand-label"' not in resp.text
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change", ["callback-removed", "disabled", "unknown-client", "unconfigured"]
+)
+async def test_erp_profile_requires_an_exact_current_active_registration(
+    hosted_client, madfam_erp_transaction, monkeypatch, change
+):
+    client_id = madfam_erp_transaction["client_id"]
+    await hosted_client.__dict__["_redis"].set(
+        "oauth:pre_login:erp-request", json.dumps(madfam_erp_transaction)
+    )
+    async with hosted_client.__dict__["_sessions"]() as db:
+        client = (await db.execute(select(OAuthClient))).scalar_one()
+        if change == "callback-removed":
+            client.redirect_uris = ["https://erp.creatumundo.mx/api/auth/callback/janua"]
+        if change == "disabled":
+            client.is_active = False
+        await db.commit()
+    if change == "unknown-client":
+        client_id = "unregistered-client"
+    if change == "unconfigured":
+        monkeypatch.setattr(settings, "HOSTED_MADFAM_ERP_CLIENT_ID", "")
+    resp = await hosted_client.get(
+        LOGIN_URL,
+        params={
+            "auth_request_id": "erp-request",
+            "client_id": client_id,
+        },
+    )
+    assert "<title>Sign in - Janua</title>" in resp.text
+    assert 'class="erp-brand-label"' not in resp.text
+
+
+@pytest.mark.asyncio
+async def test_erp_inbox_retains_branding_with_a_mocked_sender(
+    hosted_client, madfam_erp_transaction
+):
+    await hosted_client.__dict__["_redis"].set(
+        "oauth:pre_login:erp-request", json.dumps(madfam_erp_transaction)
+    )
+    issuer = AsyncMock(return_value=None)
+    with patch("app.routers.v1.auth_magic_link_issue._issue_magic_link", issuer):
+        resp = await hosted_client.post(
+            MAGIC_FORM_URL,
+            data={
+                "auth_request_id": "erp-request",
+                "client_id": madfam_erp_transaction["client_id"],
+                "email": "fixture@studio-test.io",
+                "ui_locales": "es",
+            },
+        )
+    assert resp.status_code == 200
+    assert 'src="data:image/png;base64,' in resp.text
+    assert "MADFAM ERP" in resp.text
+    assert "login_method=password" in resp.text
+    issuer.assert_awaited_once()
+
+
 # ── /authorize carries the hint ────────────────────────────────────────────
 
 
@@ -214,7 +369,10 @@ async def test_authorize_stores_and_forwards_login_method():
             "app.routers.v1.oauth_provider_shared._get_oauth_client",
             AsyncMock(return_value=_client_stub()),
         ),
-        patch("app.routers.v1.oauth_provider_shared._validate_redirect_uri", MagicMock(return_value=True)),
+        patch(
+            "app.routers.v1.oauth_provider_shared._validate_redirect_uri",
+            MagicMock(return_value=True),
+        ),
     ):
         resp = await authorize_get(
             request=MagicMock(),
@@ -259,7 +417,10 @@ async def test_authorize_without_hint_leaves_login_url_unchanged():
             "app.routers.v1.oauth_provider_shared._get_oauth_client",
             AsyncMock(return_value=_client_stub()),
         ),
-        patch("app.routers.v1.oauth_provider_shared._validate_redirect_uri", MagicMock(return_value=True)),
+        patch(
+            "app.routers.v1.oauth_provider_shared._validate_redirect_uri",
+            MagicMock(return_value=True),
+        ),
     ):
         resp = await authorize_get(
             request=MagicMock(),

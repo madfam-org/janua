@@ -498,6 +498,10 @@ class Settings(BaseSettings):
     # a public PKCE client whose users may hold no password. Kept "password" so
     # no existing product's login changes by default. See app/auth/login_method.py.
     HOSTED_LOGIN_DEFAULT_METHOD: str = Field(default="password")
+    HOSTED_MADFAM_ERP_CLIENT_ID: str = Field(
+        default="",
+        description="Public OAuth client ID enrolled for the exact MADFAM ERP callback theme.",
+    )
     # Invite-only OAuth clients (2026-10-22, MADFAM CV beta). Comma-separated
     # `client_id=product` pairs: a person may sign in to that client only while
     # they hold an ACTIVE entitlement for `product` (user_entitlements, org

@@ -435,10 +435,17 @@ def _busy_label_attr(label: str) -> str:
 
 
 def _recovery_page_html(
-    body: str, title: str = "Password recovery - Janua", lang: str = "en"
+    body: str,
+    title: str = "Password recovery - Janua",
+    lang: str = "en",
+    *,
+    madfam_erp: bool = False,
 ) -> str:
     """Visual shell for the hosted recovery pages — same look as the hosted
     login page (whose CSS is inlined per-page by existing convention)."""
+    from app.auth.hosted_presentation import MADFAM_ERP_LOGIN_CSS
+
+    brand_style = MADFAM_ERP_LOGIN_CSS if madfam_erp else ""
     return f"""
 <!DOCTYPE html>
 <html lang="{lang}">
@@ -530,6 +537,7 @@ def _recovery_page_html(
             color: #666;
             font-size: 12px;
         }}
+        {brand_style}
     </style>
 </head>
 <body>
@@ -593,7 +601,11 @@ def _map_mail_organization(client, redirect_url):
     from app.services.email_branding import CTM_ORG_ID
     from app.services.email_sender import binding_for
 
-    if client is not None and getattr(client, "organization_id", None) is not None and str(client.organization_id) != str(CTM_ORG_ID):
+    if (
+        client is not None
+        and getattr(client, "organization_id", None) is not None
+        and str(client.organization_id) != str(CTM_ORG_ID)
+    ):
         raise HTTPException(503, "MAP mail organization binding unavailable")
     target = redirect_url if is_map_destination(redirect_url) else None
     if target is None:
