@@ -4,6 +4,12 @@
 
 Janua provides comprehensive white-label capabilities allowing complete customization of the authentication experience to match your brand identity, including visual design, user experience flows, email communications, and domain configuration.
 
+## Hosted sign-in for MADFAM ERP
+
+`HOSTED_MADFAM_ERP_CLIENT_ID` is the optional public client ID of the existing Nauta portal registration enrolled for this presentation. The issuer applies the MADFAM ERP theme only when its pending OAuth request and the current active registration both contain the exact callback `https://erp.madfam.io/api/auth/callback/janua`. Configure the value only after verifying that registration through the normal operator workflow.
+
+The theme covers the hosted password and email-link forms, password retries, and the email-link inbox notice. It uses Janua's checked-in MADFAM mark. Other callbacks on the shared portal registration keep Janua's default theme. Existing authentication policy, session, and callback checks apply to either presentation.
+
 ## Branding Configuration
 
 ### Core Brand Settings

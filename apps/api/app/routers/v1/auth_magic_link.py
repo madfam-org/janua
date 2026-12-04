@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 from app.auth.authorize_resume import authorize_query, is_resource_bound
 from app.auth.hosted_locale import DEFAULT_HOSTED_LOCALE, hosted_copy, hosted_locale, page_locale
 from app.auth.hosted_locale import html_lang as hosted_html_lang
+from app.auth.hosted_presentation import madfam_erp_presentation_for_pending_request
 from app.auth.login_method import (
     LOGIN_METHOD_MAGIC_LINK,
     LOGIN_METHOD_PASSWORD,
@@ -356,7 +357,9 @@ async def verify_magic_link(
             mfa_token=mint_mfa_challenge_token(
                 user,
                 methods=["email"],
-                audience=await _auth_shared._session_audience_for_redirect(db, magic_link.redirect_url),
+                audience=await _auth_shared._session_audience_for_redirect(
+                    db, magic_link.redirect_url
+                ),
             ),
         )
 
@@ -502,6 +505,12 @@ async def login_form_magic_link(
         ui_locale=locale,
     )
     app_name = client_name or "Application"
+    madfam_erp = False
+    if auth_request_id and client_id and client_id == settings.HOSTED_MADFAM_ERP_CLIENT_ID:
+        pending = await redis.get(f"oauth:pre_login:{auth_request_id}")
+        madfam_erp = await madfam_erp_presentation_for_pending_request(
+            pending, db, request_client_id=client_id
+        )
 
     def _password_url() -> str:
         return _login_page_switch_url(
@@ -523,6 +532,7 @@ async def login_form_magic_link(
                 error_message=message,
                 locale=locale,
                 privacy_notice_url=client_privacy_notice_url(client_id),
+                madfam_erp=madfam_erp,
             ),
             status_code=status_code,
         )
@@ -537,6 +547,7 @@ async def login_form_magic_link(
                 error_message=copy["magic_unavailable"],
                 locale=locale,
                 privacy_notice_url=client_privacy_notice_url(client_id),
+                madfam_erp=madfam_erp,
             ),
             status_code=400,
         )
@@ -620,5 +631,6 @@ async def login_form_magic_link(
             password_url=_password_url(),
             locale=locale,
             invite_only=invite_only,
+            madfam_erp=madfam_erp,
         )
     )

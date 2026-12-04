@@ -24,6 +24,7 @@ from app.auth.hosted_locale import (
     hosted_locale,
 )
 from app.auth.hosted_locale import html_lang as hosted_html_lang
+from app.auth.hosted_presentation import MADFAM_ERP_NAME, madfam_erp_heading_html
 from app.config import settings
 from app.routers.v1 import auth_shared as _auth_shared
 from app.routers.v1.auth_shared import _recovery_page_html, logger
@@ -300,7 +301,9 @@ def _magic_link_dead_page(magic_link=None):
     heading, lede, next_step = copy
 
     action_html = ""
-    destination = _auth_shared.validate_redirect_url(redirect_url, default_url=None) if redirect_url else None
+    destination = (
+        _auth_shared.validate_redirect_url(redirect_url, default_url=None) if redirect_url else None
+    )
     if destination:
         parsed = urlparse(destination)
         if parsed.scheme in ("http", "https") and parsed.netloc:
@@ -426,6 +429,7 @@ def _check_inbox_page_html(
     password_url: Optional[str],
     locale: str = DEFAULT_HOSTED_LOCALE,
     invite_only: bool = False,
+    madfam_erp: bool = False,
 ) -> str:
     import html as _html
 
@@ -436,7 +440,7 @@ def _check_inbox_page_html(
         else ""
     )
     masked = _html.escape(_mask_email(email))
-    app = _html.escape(app_name)
+    app = _html.escape(MADFAM_ERP_NAME if madfam_erp else app_name)
     if invite_only:
         # Same words whether or not the address has access (no enumeration).
         sent = (
@@ -448,11 +452,18 @@ def _check_inbox_page_html(
             f"{c['inbox_sent_to']} <strong>{masked}</strong>.\n"
             f"        {c['inbox_open_on_device']} <strong>{app}</strong>."
         )
+    heading = (
+        madfam_erp_heading_html(c["inbox_heading"])
+        if madfam_erp
+        else f'<h1>&#9993;&#65039; {c["inbox_heading"]}</h1>'
+    )
+    title = c["inbox_title"].replace("Janua", MADFAM_ERP_NAME) if madfam_erp else c["inbox_title"]
     return _recovery_page_html(
-        f"""<h1>&#9993;&#65039; {c["inbox_heading"]}</h1>
+        f"""{heading}
         <p class="lead">{sent}</p>
         <p class="hint">{c["inbox_hint"]}</p>
         {switch}""",
-        title=c["inbox_title"],
+        title=title,
         lang=hosted_html_lang(locale),
+        madfam_erp=madfam_erp,
     )
