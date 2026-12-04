@@ -1217,6 +1217,24 @@ to it for their access administration (for example Creator Census's
 `CENSUS_ACCESS_ADMIN_URL`). The organization page links to it for each app the
 caller administers.
 
+### Converge staff bootstrap
+
+The optional operator route at `/api/v1/admin/converge/staff-bootstrap`
+uses the same human platform-admin identity as the other Janua admin APIs.
+It accepts one reviewed tenant and recipient through the server's
+`CONVERGE_STAFF_BOOTSTRAP_BINDING` setting, a JSON object with
+`organization_id` and `user_id` UUIDs. It is unavailable without that setting.
+
+`GET` reads the exact selected binding and its current `converge:staff`
+grant, including the recorded actor when a grant exists. `POST` confirms the
+same two UUIDs and grants the fixed role. It accepts no application or role
+fields. A new grant returns `201`, and a retry against the current grant
+returns `200` with `changed: false`. The recipient must have an active,
+verified human account and current membership in the selected organization.
+
+After readback, clear the optional setting. The member's next access token must
+resolve the same organization for the grant to appear in its claims.
+
 ---
 
 ## Status Codes

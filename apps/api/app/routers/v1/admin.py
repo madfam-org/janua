@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.routers.v1.auth import get_current_user
+from app.routers.v1.converge_staff_bootstrap import router as converge_staff_bootstrap_router
 from app.routers.v1.organizations.dependencies import validate_unique_slug
 from app.services.account_lockout_service import AccountLockoutService
 from app.services.audit_logger import AuditEventType, AuditLogger
@@ -48,6 +49,7 @@ from ...models import Session as UserSession
 from ...services.user_lookup import get_user_by_email
 
 router = APIRouter(prefix="/admin", tags=["admin"])
+router.include_router(converge_staff_bootstrap_router)
 
 
 class AdminStatsResponse(BaseModel):

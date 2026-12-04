@@ -402,6 +402,11 @@ class Settings(BaseSettings):
     FROM_NAME: Optional[str] = Field(default=None)
     SUPPORT_EMAIL: Optional[str] = Field(default=None)
 
+    CONVERGE_STAFF_BOOTSTRAP_BINDING: Optional[str] = Field(
+        default=None,
+        description="Approved JSON organization_id and user_id for the optional Converge staff bootstrap",
+    )
+
     # Internal API (for service-to-service communication)
     INTERNAL_API_KEY: Optional[str] = Field(
         default=None,

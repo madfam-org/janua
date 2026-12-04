@@ -205,7 +205,7 @@ async def _resolve_target_by_email(db: AsyncSession, org_id: UUID, email: str):
     return rows[0][0]
 
 
-async def _get_live_grant(db: AsyncSession, membership_id, app: str, role: str):
+async def get_live_member_app_role(db: AsyncSession, membership_id, app: str, role: str):
     result = await db.execute(
         select(OrganizationMemberAppRole).where(
             OrganizationMemberAppRole.organization_member_id == membership_id,
@@ -413,12 +413,30 @@ async def grant_app_role(
     if target.user_id == current_user.id and body.role == APP_ADMIN_ROLE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=SELF_ADMIN_CHANGE_DETAIL)
 
-    target_user_id = str(target.user_id)
-    claim_value = format_app_role(app, body.role)
-
-    existing = await _get_live_grant(db, target.id, app, body.role)
-    if existing is not None:
+    result = await grant_active_member_app_role(
+        db, target, app, body.role, current_user, via="organizations.app_roles.grant"
+    )
+    if not result.changed:
         response.status_code = status.HTTP_200_OK
+    return result
+
+
+async def grant_active_member_app_role(
+    db: AsyncSession,
+    target: OrganizationMember,
+    app: str,
+    role: str,
+    current_user: User,
+    *,
+    via: str,
+) -> AppRoleGrantResponse:
+    """Persist a live grant after the caller and target were authorized."""
+    org_id = target.organization_id
+    target_user_id = str(target.user_id)
+    claim_value = format_app_role(app, role)
+
+    existing = await get_live_member_app_role(db, target.id, app, role)
+    if existing is not None:
         return AppRoleGrantResponse(
             id=str(existing.id),
             organization_id=str(org_id),
@@ -434,7 +452,7 @@ async def grant_app_role(
     grant = OrganizationMemberAppRole(
         organization_member_id=target.id,
         app=app,
-        role=body.role,
+        role=role,
         granted_by=str(current_user.id),
         granted_at=datetime.utcnow(),
     )
@@ -451,18 +469,19 @@ async def grant_app_role(
         caller=current_user,
         grant_id=grant_id,
         details={
-            "via": "organizations.app_roles.grant",
+            "via": via,
             "user_id": target_user_id,
             "organization_member_id": str(target.id),
             "app": app,
-            "role": body.role,
+            "role": role,
             "claim_value": claim_value,
         },
     )
     await db.commit()
 
     logger.info(
-        "Granted application role via delegated admin",
+        "Granted application role via authenticated operator",
+        via=via,
         grant_id=grant_id,
         organization_id=str(org_id),
         user_id=target_user_id,
@@ -475,7 +494,7 @@ async def grant_app_role(
         organization_id=str(org_id),
         user_id=target_user_id,
         app=app,
-        role=body.role,
+        role=role,
         claim_value=claim_value,
         granted_at=granted_at,
         revoked_at=None,
@@ -515,7 +534,7 @@ async def revoke_app_role(
     target_user_id = str(target.user_id)
     claim_value = format_app_role(app, body.role)
 
-    grant = await _get_live_grant(db, target.id, app, body.role)
+    grant = await get_live_member_app_role(db, target.id, app, body.role)
     if grant is None:
         return AppRoleGrantResponse(
             id=None,
