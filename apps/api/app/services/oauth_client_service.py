@@ -94,7 +94,7 @@ class OAuthClientService:
         data: OAuthClientCreate,
         created_by: User,
         organization_id: Optional[uuid.UUID] = None,
-    ) -> Tuple[OAuthClient, str]:
+    ) -> Tuple[OAuthClient, Optional[str]]:
         """
         Create a new OAuth2 client.
 
@@ -104,7 +104,7 @@ class OAuthClientService:
             organization_id: Optional organization to scope the client to
 
         Returns:
-            Tuple of (created client, plain text secret)
+            The created client and its one-time secret for confidential clients.
 
         Raises:
             HTTPException(403): ``created_by`` may not register these values
@@ -160,7 +160,9 @@ class OAuthClientService:
 
         logger.info(f"OAuth client created: {client_id} by user {created_by.id}")
 
-        return client, plain_secret
+        # The existing schema requires a hash and prefix for every client.
+        # Public clients use PKCE and must never receive the matching plaintext.
+        return client, plain_secret if client.is_confidential else None
 
     async def get_client(
         self,

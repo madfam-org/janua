@@ -23,7 +23,6 @@ from app.schemas.oauth_client import (
     OAuthClientDetailResponse,
     OAuthClientListItemResponse,
     OAuthClientListResponse,
-    OAuthClientResponse,
     OAuthClientSecretInfo,
     OAuthClientSecretRevokeRequest,
     OAuthClientSecretRotateRequest,
@@ -336,7 +335,8 @@ async def create_oauth_client(
     Create a new OAuth2 client.
 
     This registers an application to use Janua as an OAuth2/OIDC provider.
-    The client_secret is only returned once on creation - save it immediately.
+    Confidential clients receive their client_secret once on creation. Public
+    clients use PKCE and receive no client_secret.
 
     **Duplicate-resistant**: a create whose ``name`` matches an existing ACTIVE
     client is rejected with 409 and the existing ``client_id``. Pass
@@ -396,7 +396,7 @@ async def create_oauth_client(
     return OAuthClientDetailResponse(
         id=str(client.id),
         client_id=client.client_id,
-        client_secret=plain_secret,  # Only returned on creation
+        client_secret=plain_secret,
         name=client.name,
         description=client.description,
         redirect_uris=client.redirect_uris or [],
