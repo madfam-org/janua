@@ -9,18 +9,24 @@ exercised for real. Only ``get_current_user`` is overridden: it stands in for
 
 from __future__ import annotations
 
+import json
 import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import fakeredis
 import pytest
 import pytest_asyncio
 from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app import dependencies as auth_dependencies
+from app.config import settings
+from app.core.jwt_manager import jwt_manager
 from app.core.redis import get_redis
+from app.core.redis_circuit_breaker import ResilientRedisClient
 from app.database import get_db
 from app.dependencies import get_current_user
 from app.main import app
@@ -71,8 +77,7 @@ async def env():
         async with session_factory() as session:
             yield session
 
-    redis = AsyncMock()
-    redis.ping.return_value = True
+    redis = ResilientRedisClient(fakeredis.aioredis.FakeRedis(decode_responses=True))
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -84,7 +89,8 @@ async def env():
             return state.caller
 
         app.dependency_overrides[get_db] = override_get_db
-        app.dependency_overrides[get_redis] = lambda: redis
+        for redis_dependency in {get_redis, auth_dependencies.get_redis}:
+            app.dependency_overrides[redis_dependency] = lambda: redis
         app.dependency_overrides[get_current_user] = override_current_user
         yield state
 
@@ -594,3 +600,155 @@ async def test_app_admin_cannot_change_reserved_security_policy_authority(env, o
             .all()
         )
         assert len(grants) == (1 if operation == "revoke" else 0)
+
+
+CONVERGE_BOOTSTRAP_URL = "/api/v1/admin/converge/staff-bootstrap"
+
+
+@pytest_asyncio.fixture
+async def converge_binding(env, monkeypatch):
+    organization_id = await _org(env.sf, "staff-bootstrap-fixture")
+    user_id = await _user(env.sf, "staff-fixture@example.test")
+    actor = await _user(env.sf, "operator-fixture@example.test")
+    await _member(env.sf, organization_id, user_id)
+    await _member(env.sf, organization_id, actor, role="owner")
+    async with env.sf() as session:
+        await session.execute(
+            update(User).where(User.id == uuid.UUID(user_id)).values(email_verified=True)
+        )
+        await session.execute(update(User).where(User.id == uuid.UUID(actor)).values(is_admin=True))
+        await session.commit()
+
+    binding = {"organization_id": organization_id, "user_id": user_id}
+    monkeypatch.setattr(settings, "CONVERGE_STAFF_BOOTSTRAP_BINDING", json.dumps(binding))
+    env.as_user(actor)
+    token, _, _ = jwt_manager.create_access_token(actor, "operator-fixture@example.test")
+    env.client.headers["Authorization"] = f"Bearer {token}"
+    return binding
+
+
+@pytest.mark.asyncio
+async def test_staff_bootstrap_only_grants_exact_active_role_once(env, converge_binding):
+    preview = await env.client.get(CONVERGE_BOOTSTRAP_URL)
+    assert preview.status_code == 200
+    assert preview.json()["id"] is None
+    assert preview.json()["claim_value"] == "converge:staff"
+    first = await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)
+    assert first.status_code == 201
+    assert first.json()["changed"] is True
+
+    second = await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)
+    assert second.status_code == 200
+    assert second.json()["changed"] is False
+    assert second.json()["id"] == first.json()["id"]
+    assert second.json()["granted_at"] == first.json()["granted_at"]
+
+    readback = await env.client.get(CONVERGE_BOOTSTRAP_URL)
+    assert readback.status_code == 200
+    assert readback.json()["id"] == first.json()["id"]
+    assert readback.json()["granted_by"] == str(env.caller.id)
+    rows = await _rows(env.sf, app="converge")
+    assert [(row.app, row.role, row.granted_by) for row in rows] == [
+        ("converge", "staff", str(env.caller.id))
+    ]
+
+
+@pytest.mark.asyncio
+async def test_staff_bootstrap_audits_the_human_operator(env, converge_binding):
+    audit_instance = MagicMock()
+    audit_instance.log = AsyncMock()
+    with patch("app.routers.v1.organization_app_roles.AuditLogger", return_value=audit_instance):
+        result = await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)
+    assert result.status_code == 201
+    audit_instance.log.assert_awaited_once()
+    audit = audit_instance.log.await_args.kwargs
+    assert audit["identity_id"] == str(env.caller.id)
+    assert audit["event_type"].value == "app_role.grant"
+    assert audit["details"]["via"] == "admin.converge_staff_bootstrap.grant"
+    assert audit["details"]["claim_value"] == "converge:staff"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configuration", [None, "{}", '{"role":"admin"}'])
+async def test_staff_bootstrap_is_disabled_without_valid_configuration(
+    env, converge_binding, monkeypatch, configuration
+):
+    monkeypatch.setattr(settings, "CONVERGE_STAFF_BOOTSTRAP_BINDING", configuration)
+    assert (await env.client.get(CONVERGE_BOOTSTRAP_URL)).status_code == 404
+    assert (await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)).status_code == 404
+    assert await _rows(env.sf, app="converge") == []
+
+
+@pytest.mark.asyncio
+async def test_staff_bootstrap_refuses_org_owner_service_user_and_internal_key(
+    env, converge_binding, monkeypatch
+):
+    async def set_actor(**changes):
+        async with env.sf() as session:
+            await session.execute(update(User).where(User.id == env.caller.id).values(**changes))
+            await session.commit()
+
+    await set_actor(is_admin=False)
+    assert (await env.client.get(CONVERGE_BOOTSTRAP_URL)).status_code == 403
+    assert (await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)).status_code == 403
+
+    await set_actor(is_admin=True, is_service_account=True)
+    assert (await env.client.get(CONVERGE_BOOTSTRAP_URL)).status_code == 403
+    assert (await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)).status_code == 403
+
+    await set_actor(is_service_account=False)
+    for subject in (str(env.caller.id), "service-account:fixture"):
+        token, _, _ = jwt_manager.create_access_token(
+            subject,
+            "service-fixture@example.test",
+            additional_claims={"token_use": "client_credentials", "actor_type": "service_account"},
+        )
+        machine = await env.client.post(
+            CONVERGE_BOOTSTRAP_URL,
+            headers={"Authorization": f"Bearer {token}"},
+            json=converge_binding,
+        )
+        assert machine.status_code == 403
+
+    env.client.headers.pop("Authorization")
+    monkeypatch.setattr(settings, "INTERNAL_API_KEY", "internal-fixture")
+    key_only = await env.client.post(
+        CONVERGE_BOOTSTRAP_URL,
+        headers={"X-Internal-API-Key": "internal-fixture"},
+        json=converge_binding,
+    )
+    assert key_only.status_code in {401, 403}
+    assert await _rows(env.sf, app="converge") == []
+
+
+@pytest.mark.asyncio
+async def test_staff_bootstrap_refuses_different_binding_or_role(env, converge_binding):
+    for field in ("organization_id", "user_id"):
+        wrong_binding = {**converge_binding, field: str(uuid.uuid4())}
+        assert (
+            await env.client.post(CONVERGE_BOOTSTRAP_URL, json=wrong_binding)
+        ).status_code == 403
+    for field in ("app", "role"):
+        wrong_role = {**converge_binding, field: "admin"}
+        assert (await env.client.post(CONVERGE_BOOTSTRAP_URL, json=wrong_role)).status_code == 422
+    assert await _rows(env.sf, app="converge") == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"is_service_account": True},
+        {"email_verified": False},
+        {"status": UserStatus.SUSPENDED},
+    ],
+)
+async def test_staff_bootstrap_refuses_ineligible_target(env, converge_binding, change):
+    async with env.sf() as session:
+        await session.execute(
+            update(User).where(User.id == uuid.UUID(converge_binding["user_id"])).values(**change)
+        )
+        await session.commit()
+    assert (await env.client.get(CONVERGE_BOOTSTRAP_URL)).status_code == 404
+    assert (await env.client.post(CONVERGE_BOOTSTRAP_URL, json=converge_binding)).status_code == 404
+    assert await _rows(env.sf, app="converge") == []

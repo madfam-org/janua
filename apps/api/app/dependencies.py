@@ -5,6 +5,7 @@ Ensures proper module structure for Railway deployment and dependency injection
 """
 
 from typing import Optional
+from uuid import UUID
 
 import structlog
 from fastapi import Depends, Header, HTTPException
@@ -181,6 +182,7 @@ async def _authenticate_bearer(
     redis: ResilientRedisClient,
     *,
     revocation: str = "strict",
+    human_only: bool = False,
 ) -> User:
     """The user a bearer access token names, after signature, expiry and revocation.
 
@@ -225,6 +227,19 @@ async def _authenticate_bearer(
     user_id = payload.get("sub")
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid token payload")
+
+    if human_only:
+        if (
+            payload.get("token_use") == "client_credentials"
+            or payload.get("actor_type") == "service_account"
+            or payload.get("is_service_account") is True
+            or str(user_id).startswith("service-account:")
+        ):
+            raise HTTPException(status_code=403, detail="Human authentication required")
+        try:
+            user_id = UUID(str(user_id))
+        except ValueError:
+            raise HTTPException(status_code=401, detail="Invalid token subject") from None
 
     # Check cache for user validity (existence + active status)
     # This prevents DB queries for deleted/non-existent users
@@ -272,6 +287,18 @@ async def get_current_user(
     Refuses (401) a token on the revocation list; 503 when Redis cannot say.
     """
     return await _authenticate_bearer(credentials, db, redis, revocation="strict")
+
+
+async def require_human_platform_admin(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db),
+    redis: ResilientRedisClient = Depends(get_redis),
+) -> User:
+    """Require an ordinary human access token and current platform authority."""
+    user = await _authenticate_bearer(credentials, db, redis, human_only=True)
+    if user.is_service_account:
+        raise HTTPException(status_code=403, detail="Human authentication required")
+    return require_admin(user)
 
 
 async def get_current_user_for_revocation(
