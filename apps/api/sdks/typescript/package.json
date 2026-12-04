@@ -65,7 +65,7 @@
   },
   "overrides": {
     "axios": "$axios",
-    "follow-redirects": "^1.16.0",
+    "follow-redirects": "^1.16.2",
     "handlebars": "4.7.10",
     "concurrently": {
       "shell-quote": "1.12.0"
