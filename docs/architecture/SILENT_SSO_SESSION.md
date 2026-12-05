@@ -277,14 +277,14 @@ after the verify exchange. It relays the `Max-Age=0` deletion from
 `POST /api/v1/auth/logout` the same way. nauta adds the same relay (R1n). R1 is
 the Janua half: minting what the relay carries.
 
-> **Current package contract: `@madfam/janua-next@0.3.0`.** 0.2.0 is where the
+> **Hop landing was added in `@madfam/janua-next@0.3.0`.** 0.2.0 is where the
 > relay above landed and is still the correct attribution for it. 0.3.0 adds the
 > **hop landing** J6 requires: a POST that accepts an `?token=<access_token>`
 > forwarded by janua's interstitial, rather than only the one-time magic-link
 > token 0.2.0 expects. This is not cosmetic — a product still on 0.2.0 answers
 > a hop-forwarded link with "El enlace ya no es válido", which is exactly what
 > the client portal's brand host did on 2026-09-07 at 03:07 CDMX before its hop
-> landing shipped. A brand host therefore needs 0.3.0 **and** a route to land it on.
+> landing shipped. A brand host needs the hop-landing capability and a route to land it on.
 
 ### Why a separate cookie (option 3, ratified)
 
@@ -454,20 +454,39 @@ rather than short-circuiting the request.
 
 ### Logout
 
-Deleting the cookie is the cosmetic half; a copy taken before logout must stop
-working. Both `POST /api/v1/auth/logout` (and `/signout`) and the OIDC
-`end_session` endpoint therefore **revoke the `sessions` row** the cookie
-references and **then** delete the cookie with the same `Domain` and `Path` it was
-set with — a deletion differing on either attribute addresses a different cookie
-and leaves the live one in place. The cookie's signature is verified before
-anything is revoked, so a forged value cannot end someone else's session.
+Browser sign-out uses the estate cookie to identify the session to revoke.
+The sign-out routes verify the estate cookie's signature before attempting
+revocation. Successful row revocation invalidates copies of the cookie. The
+deletion uses the cookie's original `Domain` and `Path`.
 
-The OIDC `end_session` endpoint is exposed as **both** `GET` and `POST` (L1). The
-POST form exists because the OIDC RP-initiated-logout spec lets the RP submit the
-logout as a form POST, and because a POST is not attachable by a cross-site link
-the way a GET is; both forms run the identical validation (known client,
-registered `post_logout_redirect_uri`, `state` passthrough) and the identical
-row-revoke-then-clear-cookie sequence.
+The OIDC `end_session_endpoint` is `/logout` and accepts both `GET` and form
+`POST` (L1). Both forms look up an active client and validate
+`post_logout_redirect_uri` against its registered OAuth callbacks. The return
+may match a registered callback's scheme, authority and path under the shared
+redirect validator, or be `/` on the same scheme, host and port as a
+registered callback. For example, a callback at
+`https://erp.example.test/auth/callback` permits a return to
+`https://erp.example.test/`. An unregistered origin or an unregistered
+non-root path gets a 400. A supplied `state` is passed through on the redirect.
+
+Use the ERP's registered origin root to let the ERP finish its own sign-out
+and show its login page. Janua attempts to revoke the session referenced by
+the verified estate cookie before clearing its browser cookies and
+redirecting. The wider browser-held account set has a separate sign-out-all
+operation. [Logout implementation](../../apps/api/app/routers/v1/oauth_provider_userinfo.py)
+· [Return URI validator](../../apps/api/app/core/url_security.py).
+
+### Restarting an expired hosted request
+
+[#881](https://github.com/madfam-org/janua/pull/881) retains the selected
+callback long enough to restart an expired hosted OAuth request. The
+restart rechecks that callback against the active client registration and
+offers its origin so the application can start a fresh authorization
+request with new state and PKCE. A legacy request without retained
+context can use the registered client origin when it is unambiguous.
+Ambiguous or invalid context leaves the generic restart page. See the
+[hosted sign-in release status](../enterprise/white-label-branding.md#release-and-activation-status)
+before relying on this behavior in production.
 
 ### Which paths emit it, and which deliberately do not
 
@@ -741,8 +760,8 @@ changes the link's host, not whose email it is.
 hop is an **access token**, not the one-time magic-link token. A product route
 that only knows how to redeem the latter answers a hop link with "the link is no
 longer valid" — the user-visible failure observed on the client portal's own-domain host at
-03:07 CDMX on 2026-09-07. Landing it takes two things on the product side:
-`@madfam/janua-next@0.3.0` (0.2.0 has no hop landing) and a `redirect_url`
+03:07 CDMX on 2026-09-07. To land it, the product needs hop-landing support (added in
+`@madfam/janua-next@0.3.0`) and a `redirect_url`
 pointing at a route that completes a session from an access token. The client portal uses
 a route dedicated to exactly that, `/api/auth/magic-complete`, distinct from its
 one-time-token `/api/auth/magic-verify`.
@@ -773,59 +792,36 @@ Because the hop makes this route the primary path for the brand hosts, the fix
 had to land with it: shipping the hop without it would have shipped the
 2026-08-16 outage to the client's own domain.
 
-### Test recipe (both directions, both host pairs)
+### Local no-send verification
 
-Substitute `HOST_PORTAL` / `HOST_ERP` for the pair under test. For a tenant on
-its own domain the CANONICAL pair is `portal.<client-domain>` / `erp.<client-domain>`;
-its estate pair under `madfam.io` answers 301 to it
-(Cloudflare redirect rules on the `madfam.io` zone). Both are still worth
-testing — they exercise the two SIDES of the hop rule, which is the point of
-the recipe: the brand pair must take the hop, the estate pair must not.
+The September 2026 rollout compared what landed in a browser and mailbox
+on the brand and estate hosts. An estate alias that redirects to a brand host
+reaches the brand behavior. Use separate local fixtures for the two host cases.
 
-**1. The hop fires only where it should** (no mail needed):
+Follow [AGENTS.md](../../AGENTS.md#required-operating-doctrine) and run these unit
+fixtures locally with outbound networking blocked. They construct synthetic
+magic-link state and session cookies without contacting a live issuer, email
+provider, or mailbox.
 
-```bash
-# Brand host → the link must be janua's callback.
-curl -sS -X POST https://auth.madfam.io/api/v1/auth/magic-link \
-  -H 'content-type: application/json' \
-  -d '{"email":"<addr>","redirect_url":"https://<brand host>/api/auth/magic-verify"}'
-# Estate host → the link must stay on the product.
-curl -sS -X POST https://auth.madfam.io/api/v1/auth/magic-link \
-  -H 'content-type: application/json' \
-  -d '{"email":"<addr>","redirect_url":"https://<estate host>/api/auth/magic-verify"}'
+```sh
+cd apps/api
+pytest -q \
+  tests/unit/auth/test_hosted_hop.py \
+  tests/unit/routers/test_magic_link_resubmit.py \
+  tests/unit/routers/test_janua_sso_cookie.py \
+  tests/unit/routers/test_oauth_provider_public_first_party.py \
+  tests/unit/routers/test_oauth_provider_router.py::TestOidcEndSession \
+  tests/unit/routers/test_login_form_request_gone.py
 ```
 
-Both answer `{"message":"Magic link sent to email"}`; the emailed link's host is
-the assertion. Read it in the mailbox, not from the response.
-
-**2. The GET spends nothing** (the scanner test, and the one to never skip):
-
-```bash
-# GET the emailed link TWICE, then click through. Both GETs must return 200 with
-# a button, and the click must still sign in. Before J6 the first GET burned it.
-curl -sS -o /dev/null -w '%{http_code}\n' '<emailed link>'
-curl -sS -o /dev/null -w '%{http_code}\n' '<emailed link>'
-```
-
-**3. Portal → ERP, silent** (browser): sign in at `https://HOST_PORTAL`, then open
-`https://HOST_ERP`. Expect the tenant's ERP dashboard with no second email and no
-`?silent=fallido` in the final URL.
-
-**4. ERP → Portal, silent** (browser): with a fresh profile, sign in at
-`https://HOST_ERP` first, then open `https://HOST_PORTAL`. Expect the portal to land
-signed in rather than showing the magic-link form.
-
-**5. The estate cookie exists** (browser devtools, after step 3 or 4): a
-`janua_sso` cookie on `auth.madfam.io`, `HttpOnly`, `Secure`, `SameSite=Lax`.
-On the brand hosts it is set by the hop; on the estate hosts by the relay.
-
-**6. Silent auth answers a code, not `login_required`**: with only that cookie,
-
-```bash
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' \
-  --cookie 'janua_sso=<value>' \
-  'https://auth.madfam.io/api/v1/oauth/authorize?response_type=code&client_id=<client>&redirect_uri=<cb>&scope=openid+profile+email+madfam:silent_auth&audience=<aud>&prompt=none&state=x&nonce=y'
-```
-
-A 302 whose `redirect_url` carries `?code=` is the pass; `error=login_required`
-is the failure this lane exists to remove.
+- The hop fixture distinguishes brand hosts outside the cookie domain from
+  estate hosts covered by it. The callback fixture checks that a GET leaves
+  the synthetic link unspent and that a browser POST exchanges it.
+- The session fixture checks that a valid estate session can yield a code on
+  `prompt=none`. A revoked or expired session yields `login_required`. The
+  public-client fixture uses the registered redirect and explicit PKCE S256
+  described in [B8](#b8--marked-public-first-party-clients-2026-11-18).
+- The logout fixtures check both methods, the registered-origin return,
+  state passthrough and estate-cookie clearing. The expired-request fixture
+  covers a shared client with more than one registered origin. Application
+  login and logout routing need separate verification in the relying app.

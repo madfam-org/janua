@@ -10,6 +10,18 @@ Janua provides comprehensive white-label capabilities allowing complete customiz
 
 The theme covers the hosted password and email-link forms, password retries, and the email-link inbox notice. It uses Janua's checked-in MADFAM mark. Other callbacks on the shared portal registration keep Janua's default theme. Existing authentication policy, session, and callback checks apply to either presentation.
 
+### Release and activation status
+
+As of 2026-12-05 the theme is available in a signed staging artifact.
+[Docker Publish](https://github.com/madfam-org/janua/actions/runs/47433130244)
+built and signed the API from [#884](https://github.com/madfam-org/janua/pull/884)
+and committed its [staging image pin](https://github.com/madfam-org/janua/commit/e3ae0942c90e7f4299ee657f4b739d43b410e4d3).
+That receipt establishes the image and staging pin. Staging runtime
+qualification, production promotion and enrollment of the verified client
+are separate steps. Follow the
+[isolated staging activation runbook](../runbooks/isolated-staging-activation.md)
+for the current promotion gate.
+
 ## Branding Configuration
 
 ### Core Brand Settings

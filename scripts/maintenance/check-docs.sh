@@ -33,7 +33,7 @@ echo
 # Check 2: Verify README files exist in key directories
 echo "📄 Checking for missing README files..."
 MISSING_READMES=0
-for dir in apps/api apps/demo packages/core packages/react-sdk packages/typescript-sdk packages/vue-sdk; do
+for dir in apps/api apps/website packages/core packages/react-sdk packages/typescript-sdk packages/vue-sdk; do
     if [ ! -f "$dir/README.md" ]; then
         echo -e "${RED}✗${NC} Missing README in $dir"
         MISSING_READMES=$((MISSING_READMES + 1))
