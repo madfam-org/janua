@@ -178,11 +178,11 @@
 - **Domain:** janua.dev
 - **Stack:** Next.js 14, Three.js
 
-#### Demo App (`apps/demo`)
-- **README:** [Demo README](../apps/demo/README.md) - *To be created*
-- **Port:** 3002
-- **Domain:** demo.janua.dev
-- **Stack:** Next.js 14, Framer Motion
+#### Original Demo App
+The project plan recorded a demo at `demo.janua.dev` on port 3002 with
+Next.js and Framer Motion. The demo and landing apps were consolidated into the
+[current website](../../apps/website/README.md). Use the [SSO guide's local fixtures](../architecture/SILENT_SSO_SESSION.md#local-no-send-verification)
+for current authentication examples.
 
 #### Documentation (`apps/docs`)
 - **README:** [Docs README](../apps/docs/README.md) - *To be created*
