@@ -1,9 +1,9 @@
 # Panal publisher scope reserved: hotfix image (owner exception)
 
-**Status (2026-12-06): prepared, not approved, not built, not pinned.**
-Production still runs row 16 (`janua-api@sha256:a5671007…`). This folder,
-its workflow and its guard test exist so the owner can decide; nothing here
-changes production. The full list of what production runs is in
+**Status (2026-12-06): approved by the owner, not built, not pinned.**
+Production still runs row 16 (`janua-api@sha256:a5671007…`). Nothing here
+changes production until the image is built and a separate pull request pins
+it. The full list of what production runs is in
 [`../README.md`](../README.md).
 
 ## Why
@@ -113,7 +113,7 @@ it or editing such a client.
 
 | | |
 |---|---|
-| Approved by | Owner decision: pending as of 2026-12-06 — not approved, not built, not pinned |
+| Approved by | Owner, 2026-12-06 (in session): asked «Ship the publisher scope to production Janua as hotfix row 17 (janua#889)?», answered «Yes, row 17». Scope: janua#882's one file, on top of production's row 16 |
 | Built by | none yet |
 | Hotfix digest | none yet |
 | Replaces | would replace row 16, `sha256:a56710072741383901904b79d35ac08367e7afaf3e94337b5d86d9a21ac00337` |

@@ -21,9 +21,7 @@ ROOT = Path(__file__).parents[5]
 HOTFIX = ROOT / "deployment/hotfix/janua-api-panal-scope"
 ROW14 = ROOT / "deployment/hotfix/janua-api-edge-hardening"
 ROW16 = ROOT / "deployment/hotfix/janua-api-expires-in"
-WORKFLOW = yaml.safe_load(
-    (ROOT / ".github/workflows/hotfix-janua-api-panal-scope.yml").read_text()
-)
+WORKFLOW = yaml.safe_load((ROOT / ".github/workflows/hotfix-janua-api-panal-scope.yml").read_text())
 ROW16_WORKFLOW = yaml.safe_load(
     (ROOT / ".github/workflows/hotfix-janua-api-expires-in.yml").read_text()
 )
@@ -55,9 +53,7 @@ def _reaches_the_production_pin(digest: str, block: str) -> bool:
     for readme in sorted((ROOT / "deployment/hotfix").glob("*/README.md")):
         text = readme.read_text()
         replaces = re.search(r"^\| Replaces \| `(sha256:[0-9a-f]{64})`", text, re.M)
-        successor = re.search(
-            r"^\| Hotfix digest \| `(sha256:[0-9a-f]{64})`", text, re.M
-        )
+        successor = re.search(r"^\| Hotfix digest \| `(sha256:[0-9a-f]{64})`", text, re.M)
         if replaces and successor:
             successors[replaces.group(1)] = successor.group(1)
     seen: set[str] = set()
@@ -121,9 +117,7 @@ def test_the_change_is_janua_882_and_nothing_else():
     assert source.startswith("cd7c54fa")
     # Only janua#882 touched the module between production's copy and SOURCE,
     # and its parent still had production's copy.
-    assert _git("log", "--format=%H", f"{previous}..{source}", "--", path).split() == [
-        source
-    ]
+    assert _git("log", "--format=%H", f"{previous}..{source}", "--", path).split() == [source]
     assert _git("diff", f"{previous}", f"{source}^", "--", path) == ""
     assert _git("diff", previous, source, "--", path) == _git(
         "diff", f"{source}^", source, "--", path
@@ -145,14 +139,9 @@ def test_workflow_is_manual_from_main_and_signs_last():
     assert set(WORKFLOW[True]) == {"workflow_dispatch"}  # `on:` parses as True
     assert WORKFLOW["permissions"] == ROW16_WORKFLOW["permissions"]
     steps = WORKFLOW["jobs"]["build"]["steps"]
-    assert (
-        WORKFLOW["jobs"]["build"]["runs-on"]
-        == ROW16_WORKFLOW["jobs"]["build"]["runs-on"]
-    )
+    assert WORKFLOW["jobs"]["build"]["runs-on"] == ROW16_WORKFLOW["jobs"]["build"]["runs-on"]
     uses = [step["uses"] for step in steps if "uses" in step]
-    assert uses == [
-        s["uses"] for s in ROW16_WORKFLOW["jobs"]["build"]["steps"] if "uses" in s
-    ]
+    assert uses == [s["uses"] for s in ROW16_WORKFLOW["jobs"]["build"]["steps"] if "uses" in s]
     names = [step.get("name") for step in steps]
     assert names[0] == "Refuse anything but main"
     order = [
@@ -199,9 +188,7 @@ def test_the_proof_passes_on_production_copy_against_the_source(tmp_path):
 
 def test_production_pin_is_untouched_by_this_folder():
     kustomization = (ROOT / "k8s/overlays/production/kustomization.yaml").read_text()
-    block = re.search(
-        r"name: ghcr\.io/madfam-org/janua-api\n(?:\s+\S.*\n){1,3}", kustomization
-    )
+    block = re.search(r"name: ghcr\.io/madfam-org/janua-api\n(?:\s+\S.*\n){1,3}", kustomization)
     assert block
     expected = _recorded_digest(HOTFIX) or ROW16_DIGEST
     assert _reaches_the_production_pin(expected, block.group(0))
@@ -212,6 +199,8 @@ def test_exception_record_says_what_is_decided():
     approved = re.search(r"^\| Approved by \| (.+) \|$", readme, re.M)
     assert approved
     if _recorded_digest(HOTFIX) is None:
-        # Not built yet: the owner's decision stays explicitly open.
-        assert "pending" in approved.group(1).lower()
+        # Not built yet: the record says the decision is open, or names the
+        # owner's dated approval; it never claims a build.
+        decision = approved.group(1)
+        assert "pending" in decision.lower() or re.match(r"Owner, 20\d\d-\d\d-\d\d ", decision)
         assert re.search(r"^\| Built by \| none yet", readme, re.M)
