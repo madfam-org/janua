@@ -67,7 +67,7 @@ export default function RootLayout({
   return (
     <html lang="en" className="scroll-smooth" suppressHydrationWarning>
       <body
-        className={`${dmSans.variable} ${sora.variable} font-sans antialiased pb-[calc(2.75rem+env(safe-area-inset-bottom,0px))]`}
+        className={`${dmSans.variable} ${sora.variable} font-sans antialiased`}
       >
         <ThemeProvider>
           <Suspense fallback={null}>
