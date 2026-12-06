@@ -44,9 +44,14 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 14 | [`janua-api-edge-hardening`](janua-api-edge-hardening/README.md) | #844, #845, #846, #847, #848, #850, #851, #852, #853 | `ae191e86` | `apps/api/app` at the source (40 files: 30 added, 10 modified, the folder's `shipped_files.txt`) except seven files kept at production's copies (`kept_files.txt`); `routers/v1/oauth_provider_shared.py` from the folder's `oauth_provider_shared.py.shipped` (without janua#801's `roles` filter) | `sha256:046d4686…` | pin PR of 2026-11-21 |
 | 15 | [`janua-api-roles-filter`](janua-api-roles-filter/README.md) | janua#801's filter in the OIDC handler (the hunk row 14 left out) | `ae191e86` | `routers/v1/oauth_provider_shared.py` | `sha256:0b8b5cfd…` | pin PR of 2026-11-21 |
 | 16 | [`janua-api-expires-in`](janua-api-expires-in/README.md) | #860 | `2dc62eeb` | `routers/v1/oauth_provider_grants.py` | `sha256:a5671007…` | pin PR of 2026-11-24 |
+| 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 (owner approval 2026-12-06; not in production yet) | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | not built | not pinned |
 
-A later row overrides an earlier one for the same path (row 6, then row 10,
-for `core/reserved_oauth_boundaries.py`; row 4, then row 9, for
+Row 17 is approved (owner, 2026-12-06) and not yet built: until it is built and pinned,
+production runs row 16 and does not reserve `nauta-plinth-alerts:publish`.
+
+A later row overrides an earlier one for the same path (row 1, then row 6,
+then row 10, then row 14's whole-tree lay, then row 17 once pinned, for
+`core/reserved_oauth_boundaries.py`; row 4, then row 9, for
 `services/org_claims_service.py`; row 6, then row 11, then row 13, for
 `routers/v1/auth.py` and `auth/hosted_locale.py`; row 3, then row 13, for
 `auth/tenant_login_context.py`; row 11, then row 12, for
@@ -66,8 +71,9 @@ alembic). Production records `022_user_primary_organization`, applied by hand
 on 2026-11-16 (janua#825,
 [`apps/api/alembic/PROD_ALEMBIC_STATE.json`](../../apps/api/alembic/PROD_ALEMBIC_STATE.json)).
 
-**Not in production.** Everything merged to `main` that no row above lists,
-including janua#792's comment and janua#801's `roles` claim filter in
+**Not in production.** Everything merged to `main` that no pinned row above
+lists (row 17, janua#882, is approved but not pinned), including janua#792's
+comment and janua#801's `roles` claim filter in
 `routers/v1/oauth_provider.py` (rows 11 and 12 ship production's own copy
 of that file plus only their merge's hunks, not `main`'s; row 14 ships
 `routers/v1/oauth_provider_shared.py`, where the filter lives after the split,
