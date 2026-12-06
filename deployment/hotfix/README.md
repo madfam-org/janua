@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** (`k8s/overlays/production/kustomization.yaml`,
-`janua-api`): `sha256:a56710072741383901904b79d35ac08367e7afaf3e94337b5d86d9a21ac00337`,
-the `expires_in` hotfix (row 16), pinned 2026-11-24. Before it: `sha256:0b8b5cfd…` (row 15).
+`janua-api`): `sha256:eeef7c28e7b2fb3e948296b6c656452dfa84bdb1d06ec6581705ddbc3b437379`,
+the Panal publisher scope hotfix (row 17), pinned 2026-12-06. Before it: `sha256:a5671007…` (row 16).
 
 ## The chain, oldest first
 
@@ -44,13 +44,10 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 14 | [`janua-api-edge-hardening`](janua-api-edge-hardening/README.md) | #844, #845, #846, #847, #848, #850, #851, #852, #853 | `ae191e86` | `apps/api/app` at the source (40 files: 30 added, 10 modified, the folder's `shipped_files.txt`) except seven files kept at production's copies (`kept_files.txt`); `routers/v1/oauth_provider_shared.py` from the folder's `oauth_provider_shared.py.shipped` (without janua#801's `roles` filter) | `sha256:046d4686…` | pin PR of 2026-11-21 |
 | 15 | [`janua-api-roles-filter`](janua-api-roles-filter/README.md) | janua#801's filter in the OIDC handler (the hunk row 14 left out) | `ae191e86` | `routers/v1/oauth_provider_shared.py` | `sha256:0b8b5cfd…` | pin PR of 2026-11-21 |
 | 16 | [`janua-api-expires-in`](janua-api-expires-in/README.md) | #860 | `2dc62eeb` | `routers/v1/oauth_provider_grants.py` | `sha256:a5671007…` | pin PR of 2026-11-24 |
-| 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 (owner approval 2026-12-06; not in production yet) | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | not built | not pinned |
-
-Row 17 is approved (owner, 2026-12-06) and not yet built: until it is built and pinned,
-production runs row 16 and does not reserve `nauta-plinth-alerts:publish`.
+| 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | `sha256:eeef7c28…` | pin PR of 2026-12-06 |
 
 A later row overrides an earlier one for the same path (row 1, then row 6,
-then row 10, then row 14's whole-tree lay, then row 17 once pinned, for
+then row 10, then row 14's whole-tree lay, then row 17, for
 `core/reserved_oauth_boundaries.py`; row 4, then row 9, for
 `services/org_claims_service.py`; row 6, then row 11, then row 13, for
 `routers/v1/auth.py` and `auth/hosted_locale.py`; row 3, then row 13, for
@@ -72,7 +69,7 @@ on 2026-11-16 (janua#825,
 [`apps/api/alembic/PROD_ALEMBIC_STATE.json`](../../apps/api/alembic/PROD_ALEMBIC_STATE.json)).
 
 **Not in production.** Everything merged to `main` that no pinned row above
-lists (row 17, janua#882, is approved but not pinned), including janua#792's
+lists, including janua#792's
 comment and janua#801's `roles` claim filter in
 `routers/v1/oauth_provider.py` (rows 11 and 12 ship production's own copy
 of that file plus only their merge's hunks, not `main`'s; row 14 ships

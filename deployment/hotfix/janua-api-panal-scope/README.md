@@ -1,9 +1,7 @@
 # Panal publisher scope reserved: hotfix image (owner exception)
 
-**Status (2026-12-06): approved by the owner, not built, not pinned.**
-Production still runs row 16 (`janua-api@sha256:a5671007…`). Nothing here
-changes production until the image is built and a separate pull request pins
-it. The full list of what production runs is in
+**Status (2026-12-06): built and pinned.** Production runs this row,
+`janua-api@sha256:eeef7c28…`, on top of row 16. The full list of what production runs is in
 [`../README.md`](../README.md).
 
 ## Why
@@ -114,9 +112,9 @@ it or editing such a client.
 | | |
 |---|---|
 | Approved by | Owner, 2026-12-06 (in session): asked «Ship the publisher scope to production Janua as hotfix row 17 (janua#889)?», answered «Yes, row 17». Scope: janua#882's one file, on top of production's row 16 |
-| Built by | none yet |
-| Hotfix digest | none yet |
-| Replaces | would replace row 16, `sha256:a56710072741383901904b79d35ac08367e7afaf3e94337b5d86d9a21ac00337` |
+| Built by | [run 47696550241](https://github.com/madfam-org/janua/actions/runs/47696550241) from `main` `4b5c4b1e` (janua#889); every proof step passed |
+| Hotfix digest | `sha256:eeef7c28e7b2fb3e948296b6c656452dfa84bdb1d06ec6581705ddbc3b437379` |
+| Replaces | `sha256:a56710072741383901904b79d35ac08367e7afaf3e94337b5d86d9a21ac00337` (row 16, janua#862) |
 | Delta | `apps/api/app/core/reserved_oauth_boundaries.py` at `cd7c54fa` |
 
 ## Rollback

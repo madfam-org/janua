@@ -204,3 +204,7 @@ def test_exception_record_says_what_is_decided():
         decision = approved.group(1)
         assert "pending" in decision.lower() or re.match(r"Owner, 20\d\d-\d\d-\d\d ", decision)
         assert re.search(r"^\| Built by \| none yet", readme, re.M)
+    else:
+        # Built: the record names the owner's dated approval and the run.
+        assert re.match(r"Owner, 20\d\d-\d\d-\d\d ", approved.group(1))
+        assert re.search(r"^\| Built by \| \[run \d+\]", readme, re.M)
