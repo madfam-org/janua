@@ -1,9 +1,18 @@
 # Janua Development Roadmap
 
-**Last Updated**: November 26, 2026  
+**Last Updated**: December 7, 2026  
 **Based On**: Strategic Positioning Audit (November 2025)
 
 This roadmap prioritizes features and improvements based on competitive differentiation, production readiness, and strategic positioning validation.
+
+---
+
+## Next (2026-12-07)
+
+**Landed.** The Panal publisher scope shipped as hotfix row 17 (`deployment/hotfix/README.md`).
+
+**Staging retirement.** The read-only preflight is live and ready. Pending: the delete path, its
+disposable-environment proof, and confirmation of the six objects to be deleted.
 
 ---
 
