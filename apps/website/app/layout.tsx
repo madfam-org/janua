@@ -3,7 +3,6 @@ import { Suspense } from 'react'
 import { Analytics } from '@vercel/analytics/react'
 import { ThemeProvider, FloatingThemeToggle } from '@janua/ui'
 import { PostHogProvider } from '@/components/PostHogProvider'
-import { EcosystemBannerClient } from '@/components/EcosystemBannerClient'
 import '../styles/globals.css'
 
 const sora = Sora({
@@ -78,7 +77,6 @@ export default function RootLayout({
             </PostHogProvider>
           </Suspense>
           <FloatingThemeToggle className="!bottom-[calc(2.75rem+env(safe-area-inset-bottom,0px)+0.5rem)]" />
-          <EcosystemBannerClient />
         </ThemeProvider>
         <Analytics />
       </body>

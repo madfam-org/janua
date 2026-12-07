@@ -6,6 +6,8 @@ import { Button } from '@janua/ui'
 import Link from 'next/link'
 import Image from 'next/image'
 
+import { EcosystemOfferClient } from '@/components/EcosystemOfferClient'
+
 const navigation = {
   product: [
     { name: 'Features', href: '/#features' },
@@ -100,6 +102,9 @@ export function Footer() {
             </div>
           </motion.div>
         </div>
+
+        {/* One owner-ruled offer from another MADFAM product, after Janua's own ask (RFC 0079 L-3). */}
+        <EcosystemOfferClient />
 
         <div className="py-12">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8">

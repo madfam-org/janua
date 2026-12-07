@@ -1,0 +1,29 @@
+{
+  "$comment": "The one ecosystem offer this site carries (RFC 0079 placement L-3, owner ruling 2026-12-06). Changing the offer, its wording, its link, its paths or its review date is a product decision: it needs a new owner ruling. lib/ecosystem-banner-surfaces.test.ts pins every field; internal-devops' landing-placement drift check compares this file with the approved list.",
+  "placementId": "rfc0079-l3-janua-enclii-pro",
+  "offer": "enclii__pro",
+  "decisionRecord": "madfam-org/internal-devops:decisions/2026-12-06-offer-relations-r0-owner-rulings.md",
+  "reviewBy": "2027-03-06",
+  "paths": [
+    "/",
+    "/about",
+    "/blog",
+    "/careers",
+    "/contact",
+    "/deploy/enclii",
+    "/pricing",
+    "/solutions/ecommerce",
+    "/solutions/enterprise",
+    "/solutions/healthcare",
+    "/solutions/saas"
+  ],
+  "lang": "en",
+  "wording": {
+    "name": "Enclii Sovereign",
+    "text": "is managed hosting for the apps you protect with Janua, with custom domains and automatic SSL. Another product from MADFAM.",
+    "linkLabel": "See Enclii Sovereign",
+    "newTabNote": "(opens in a new tab)",
+    "regionLabel": "Another MADFAM product"
+  },
+  "href": "https://enclii.dev/?utm_source=janua.dev&utm_medium=ecosystem&utm_campaign=banner&utm_content=rfc0079-l3-janua-enclii-pro#buy-today"
+}
