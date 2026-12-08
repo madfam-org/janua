@@ -6,8 +6,6 @@ organization tiers in sync for JWT claims across all products.
 
 Plan ID format: "{product}_{tier}" (e.g. "tezca_pro", "enclii_pro")
 Bare plan IDs (e.g. "pro") default to product="dhanam".
-Catalog slugs with an underscore (MULTI_WORD_PRODUCTS: "enclii_depot",
-"nauta_erp", "nauta_vcto") are matched before the first-underscore split.
 
 Per-product tiers are stored in Organization.product_tiers JSONB and emitted
 as individual JWT claims (foundry_tier, tezca_tier, yantra4d_tier, dhanam_tier).
@@ -32,7 +30,6 @@ from app.services.entitlements_service import (
     upsert_entitlement,
 )
 from app.services.user_lookup import get_user_by_email
-from app.sso.application.services.product_tiers import legacy_subscription_tier
 
 logger = structlog.get_logger()
 router = APIRouter(prefix="/webhooks/dhanam", tags=["webhooks"])
@@ -59,31 +56,6 @@ LEGACY_PLAN_MAP = {
 # Plans that mean "not billed" — remove product tier on these
 CANCEL_TIERS = {"free", "community", "trial"}
 
-# Dhanam catalog product slugs that contain an underscore (dhanam
-# catalog.yaml `products:` keys). The grammar splits a plan id on its FIRST
-# underscore, so without this list `nauta_erp_self_serve` read as product
-# `nauta` / tier `erp_self_serve`, and `enclii_depot_pro` overwrote the
-# buyer's `enclii` tier with `depot_pro`. Dhanam sends no separate product
-# field, so the slug can only be recovered from a known list: the longest
-# listed slug followed by `_<tier>` wins. Vendored, not fetched: add a slug
-# here (and to Dhanam's port, `janua-plan-grammar.ts`) when the catalog gains
-# one. Hyphenated slugs (`pravara-mes`) need no entry.
-MULTI_WORD_PRODUCTS = ("enclii_depot", "nauta_erp", "nauta_vcto")
-
-
-def _split_multi_word_product(plan_lower: str) -> tuple[str, str] | None:
-    """Split `<multi-word product>_<tier>` on the longest known product slug.
-
-    Returns None when no listed slug prefixes the plan with a non-empty tier,
-    so every other plan id keeps the first-underscore grammar unchanged.
-    """
-    for product in sorted(MULTI_WORD_PRODUCTS, key=len, reverse=True):
-        prefix = f"{product}_"
-        if plan_lower.startswith(prefix) and len(plan_lower) > len(prefix):
-            return product, plan_lower[len(prefix) :]
-    return None
-
-
 # `data.grant_to` value of a user-scoped (org-less) grant from Dhanam's hosted
 # checkout (owner ruling G1-1, 2026-10-14).
 USER_GRANT = "user"
@@ -102,8 +74,6 @@ def parse_product_plan(plan_id: str) -> tuple[str, str | None]:
         "tezca_pro" -> ("tezca", "pro")
         "enclii_essentials" -> ("enclii", "essentials")
         "pravara-mes_starter" -> ("pravara-mes", "starter")  # hyphenated product
-        "nauta_erp_self_serve" -> ("nauta_erp", "self_serve")  # MULTI_WORD_PRODUCTS
-        "enclii_depot_pro" -> ("enclii_depot", "pro")
         "pro" -> ("dhanam", "pro")
         "sovereign" -> ("enclii", "pro")  # legacy
         "free" -> ("dhanam", None)  # cancel tier
@@ -127,12 +97,9 @@ def parse_product_plan(plan_id: str) -> tuple[str, str | None]:
     if plan_lower in CANCEL_TIERS:
         return "dhanam", None
 
-    # Parse "{product}_{tier}" format — accepts any valid product name. A
-    # known multi-word product slug is matched first (longest wins); it is
-    # trusted from the vendored list, since PRODUCT_PATTERN admits no "_".
-    multi_word = _split_multi_word_product(plan_lower)
-    parts = multi_word or plan_lower.split("_", 1)
-    if len(parts) == 2 and (multi_word or PRODUCT_PATTERN.match(parts[0])):
+    # Parse "{product}_{tier}" format — accepts any valid product name
+    parts = plan_lower.split("_", 1)
+    if len(parts) == 2 and PRODUCT_PATTERN.match(parts[0]):
         product, tier = parts
         if tier in CANCEL_TIERS:
             return product, None
@@ -157,71 +124,72 @@ async def find_organization(
     metadata: dict | None = None,
 ) -> Organization | None:
     """
-    Find the organization a Dhanam subscription event applies to.
-
-    1. An explicit organization id is authoritative: ``data.organization_id``
-       (``org_id``), else ``metadata.organization_id``. When one is sent, it
-       alone decides: an id that names no organization (or is not a UUID)
-       returns None and never falls back to the customer-id lookup.
-    2. Only when no explicit id is sent, look the organization up by
-       ``billing_customer_id``.
-
-    ``billing_customer_id`` is linked to the explicit organization only when
-    that organization's field is empty; an existing link is never re-pointed.
+    Find organization using multiple lookup strategies:
+    1. By billing_customer_id (primary)
+    2. By organization_id in metadata
+    3. By explicit org_id parameter
     """
-    explicit_org_id = org_id or (metadata or {}).get("organization_id")
+    organization = None
 
-    if explicit_org_id:
-        try:
-            org_uuid = UUID(str(explicit_org_id))
-        except (ValueError, TypeError) as e:
-            logger.warning(
-                "Invalid explicit organization_id",
-                org_id=explicit_org_id,
-                error=str(e),
-            )
-            return None
-
-        result = await db.execute(select(Organization).where(Organization.id == org_uuid))
-        organization = result.scalar_one_or_none()
-        if organization is None:
-            return None
-
-        logger.debug(
-            "Found organization by explicit organization_id",
-            org_id=str(organization.id),
-        )
-        if customer_id and not organization.billing_customer_id:
-            organization.billing_customer_id = customer_id
-            logger.info(
-                "Linked billing_customer_id to organization",
-                org_id=str(organization.id),
-                customer_id=customer_id,
-            )
-        return organization
-
+    # Strategy 1: Lookup by billing_customer_id
     if customer_id:
         result = await db.execute(
-            select(Organization).where(Organization.billing_customer_id == customer_id).limit(2)
+            select(Organization).where(Organization.billing_customer_id == customer_id)
         )
-        matches = list(result.scalars().all())
-        if len(matches) > 1:
-            # One billing customer can pay for several organizations (each
-            # sent with its explicit id). Without an explicit id the event is
-            # ambiguous: refuse rather than pick one.
-            logger.warning(
-                "billing_customer_id matches several organizations; explicit organization_id required",
-                customer_id=customer_id,
-            )
-            return None
-        if matches:
-            organization = matches[0]
+        organization = result.scalar_one_or_none()
+        if organization:
             logger.debug(
                 "Found organization by billing_customer_id",
                 org_id=str(organization.id),
                 customer_id=customer_id,
             )
             return organization
+
+    # Strategy 2: Lookup by org_id from metadata
+    if metadata and metadata.get("organization_id"):
+        try:
+            org_uuid = UUID(metadata["organization_id"])
+            result = await db.execute(select(Organization).where(Organization.id == org_uuid))
+            organization = result.scalar_one_or_none()
+            if organization:
+                logger.debug(
+                    "Found organization by metadata.organization_id",
+                    org_id=str(organization.id),
+                )
+                # Also link the customer_id if we have it
+                if customer_id and not organization.billing_customer_id:
+                    organization.billing_customer_id = customer_id
+                    logger.info(
+                        "Linked billing_customer_id to organization",
+                        org_id=str(organization.id),
+                        customer_id=customer_id,
+                    )
+                return organization
+        except (ValueError, TypeError) as e:
+            logger.warning(
+                "Invalid organization_id in metadata",
+                org_id=metadata.get("organization_id"),
+                error=str(e),
+            )
+
+    # Strategy 3: Direct org_id lookup
+    if org_id:
+        try:
+            org_uuid = UUID(org_id)
+            result = await db.execute(select(Organization).where(Organization.id == org_uuid))
+            organization = result.scalar_one_or_none()
+            if organization:
+                logger.debug(
+                    "Found organization by direct org_id",
+                    org_id=str(organization.id),
+                )
+                return organization
+        except (ValueError, TypeError) as e:
+            logger.warning(
+                "Invalid org_id parameter",
+                org_id=org_id,
+                error=str(e),
+            )
 
     return None
 
@@ -240,9 +208,8 @@ async def dhanam_subscription_webhook(
     - subscription.updated: Plan change, update tier
     - subscription.canceled: Subscription ended, downgrade to community
 
-    Updates the organization's per-product `product_tiers` from the Dhanam
-    plan, and rewrites the legacy single `subscription_tier` as a summary of
-    them (`legacy_subscription_tier`: community / pro / enterprise).
+    Updates the organization's subscription_tier based on the Dhanam plan,
+    which affects the foundry_tier claim in SSO JWT tokens for Enclii feature gating.
 
     Expected payload format:
     ```json
@@ -375,10 +342,14 @@ async def dhanam_subscription_webhook(
 
     organization.product_tiers = current_tiers
 
-    # Keep the legacy single subscription_tier in sync as a summary of
-    # product_tiers (community / pro / enterprise). Every catalog tier counts,
-    # not only essentials/pro/madfam: see `legacy_subscription_tier`.
-    organization.subscription_tier = legacy_subscription_tier(current_tiers)
+    # Keep legacy subscription_tier in sync (derived from highest product tier)
+    tier_rank = {"essentials": 1, "pro": 2, "madfam": 3}
+    highest = max(
+        (tier_rank.get(t, 0) for t in current_tiers.values()),
+        default=0,
+    )
+    rank_to_legacy = {0: "community", 1: "pro", 2: "pro", 3: "enterprise"}
+    organization.subscription_tier = rank_to_legacy.get(highest, "community")
 
     organization.updated_at = datetime.utcnow()
 

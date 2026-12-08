@@ -60,7 +60,7 @@ class AdminNotificationService:
 
         # Fallback defaults
         fallback_emails = [
-            settings.SUPPORT_EMAIL or "support@madfam.io",
+            settings.SUPPORT_EMAIL or "support@janua.dev",
             "admin@janua.dev",
             "alerts@janua.dev",
         ]
