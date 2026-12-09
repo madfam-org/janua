@@ -16,6 +16,7 @@ from app.models import Base, OAuthClient, Organization, OrganizationMember, User
 from app.routers.v1.oauth_provider import router
 
 PATH = "/api/v1/oauth/data-api/membership"
+OTHER_ID = "91f83645-67ee-4c4c-85de-7b6c3ea48e70"
 
 
 @pytest.fixture
@@ -116,7 +117,7 @@ async def test_membership_and_revocation_on_same_token(admission):
         ("client", "allowed_scopes", ["openid"]),
         ("client", "grant_types", ["client_credentials"]),
         ("client", "organization_id", None),
-        ("client", "audience", "urn:enclii:depot:" + str(uuid4())),
+        ("client", "audience", "urn:enclii:depot:" + OTHER_ID),
         ("person", "is_active", False),
         ("person", "is_service_account", True),
         ("person", "status", UserStatus.SUSPENDED),
@@ -135,11 +136,11 @@ async def test_authority_changes_take_effect_without_remint(admission, target, f
     ("changes", "status"),
     [
         ({"aud": "janua-api"}, 401),
-        ({"aud": ["urn:enclii:depot:" + str(uuid4())]}, 401),
-        ({"aud": "urn:enclii:depot:" + str(uuid4())}, 403),
-        ({"tenant_id": str(uuid4())}, 403),
+        ({"aud": ["urn:enclii:depot:" + OTHER_ID]}, 401),
+        ({"aud": "urn:enclii:depot:" + OTHER_ID}, 403),
+        ({"tenant_id": OTHER_ID}, 403),
         ({"client_id": "unregistered"}, 403),
-        ({"sub": str(uuid4())}, 403),
+        ({"sub": OTHER_ID}, 403),
         ({"token_use": "client_credentials"}, 401),
         ({"is_service_account": True}, 401),
         ({"role": "other"}, 401),
@@ -160,6 +161,6 @@ async def test_only_header_bearer_and_no_query(admission):
     assert response.status_code == 401 and response.headers["cache-control"] == "no-store"
     await check(f, "invalid-token", 401)
     response = await f.http.get(
-        PATH, params={"sub": str(uuid4())}, headers={"Authorization": "Bearer " + token}
+        PATH, params={"sub": OTHER_ID}, headers={"Authorization": "Bearer " + token}
     )
     assert response.status_code == 400 and response.headers["cache-control"] == "no-store"
