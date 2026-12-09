@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "product": "janua",
+  "service": "janua-dashboard",
+  "owner": "madfam-org/janua",
+  "coverage": "partial",
+  "source_revision": "89950b8c52e21e8340d9a4e2aca558625ad05993",
+  "observed_at": "2026-12-09T13:12:41Z",
+  "capabilities": [
+    {
+      "id": "account-profile",
+      "label": "Perfil de cuenta",
+      "job": "Consultar los datos de perfil de la cuenta que inició sesión.",
+      "audience": "authenticated",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/profile/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://app.janua.dev/profile",
+          "action": "read",
+          "access": "authenticated",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/profile/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "account-passkeys",
+      "label": "Llaves de acceso",
+      "job": "Revisar las llaves de acceso registradas en la cuenta.",
+      "audience": "authenticated",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/profile/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://app.janua.dev/profile",
+          "action": "read",
+          "access": "authenticated",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/profile/page.tsx"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "organization-directory",
+      "label": "Directorio de organizaciones",
+      "job": "Encontrar las organizaciones disponibles para administrar sus miembros.",
+      "audience": "authenticated",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/organizations/page.tsx",
+      "surfaces": [
+        {
+          "kind": "browser",
+          "entry": "https://app.janua.dev/organizations",
+          "action": "read",
+          "access": "authorized_organization_user",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/janua/blob/89950b8c52e21e8340d9a4e2aca558625ad05993/apps/dashboard/app/organizations/page.tsx"
+        }
+      ],
+      "offers": []
+    }
+  ]
+}
