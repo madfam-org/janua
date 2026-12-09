@@ -46,6 +46,13 @@ tenant provisioning is required.
 
 ## Release record
 
-- The build receipt and production digest are recorded by the pin PR.
+| Release field | Evidence |
+|---|---|
+| Approved by | Owner, 2026-12-09. API row 18 on row 17 after green checks. |
+| Built by | [Signed build](https://github.com/madfam-org/janua/actions/runs/48404951922) from [reviewed preparation](https://github.com/madfam-org/janua/pull/899) at `37d43a41dc4c6eb5349b4c122823a32d1d639fae` |
+| Hotfix digest | `sha256:81187bcccd25d83606bf34f485d472726f8924f3b0fd704c417f0829af744e41` |
+| Replaces | `sha256:eeef7c28e7b2fb3e948296b6c656452dfa84bdb1d06ec6581705ddbc3b437379` (row 17) |
+| Delta | `routers/v1/oauth_provider_data_api.py` plus registration in `routers/v1/oauth_provider.py` from [#898](https://github.com/madfam-org/janua/pull/898) |
+
 - To roll back this API change, restore the row-17 digest above. The schema
   has no rollback step.
