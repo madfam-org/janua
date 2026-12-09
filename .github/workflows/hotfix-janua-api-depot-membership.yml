@@ -1,0 +1,160 @@
+# Build only after the recorded owner exception. A separate reviewed PR pins the image.
+name: Hotfix image (Depot human membership admission)
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why build it now (shown in the run summary; required)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # cosign keyless signing via OIDC
+
+concurrency:
+  group: hotfix-janua-api-depot-membership
+  cancel-in-progress: false
+
+env:
+  BASE_IMAGE: ghcr.io/madfam-org/janua-api@sha256:eeef7c28e7b2fb3e948296b6c656452dfa84bdb1d06ec6581705ddbc3b437379
+  BASE_SIGNER: https://github.com/madfam-org/janua/.github/workflows/hotfix-janua-api-panal-scope.yml@refs/heads/main
+  SOURCE: cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1
+  HOTFIX_DIR: deployment/hotfix/janua-api-depot-membership
+  DOCKERFILE: deployment/hotfix/janua-api-depot-membership/Dockerfile
+  TARGET: ghcr.io/madfam-org/janua-api
+
+jobs:
+  build:
+    name: Build, verify and sign
+    runs-on: ${{ vars.ARC_BOOTSTRAP_COMPLETE == 'true' && 'madfam-runners-blue' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Build the hotfix from main only, where the Dockerfile and the change were reviewed."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # PREVIOUS and SOURCE must be reachable
+
+      - name: Verify release inputs
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$SOURCE" HEAD
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          import os, subprocess
+          source=os.environ["SOURCE"]
+          base=os.environ["BASE_IMAGE"]
+          image,digest=base.split("@")
+          stanza=f"  - name: {image}\n    newName: {image}\n    digest: {digest}\n"
+          assert stanza in Path("k8s/overlays/production/kustomization.yaml").read_text()
+          paths=["apps/api/app/routers/v1/"+p for p in ("oauth_provider.py","oauth_provider_data_api.py")]
+          instructions=[line for line in Path(os.environ["DOCKERFILE"]).read_text().splitlines() if line and not line.startswith("#")]
+          assert instructions==["FROM "+base,"COPY --chown=janua:python "+" ".join(paths)+" /app/app/routers/v1/"]
+          for path in paths:
+              assert Path(path).read_bytes()==subprocess.check_output(["git","show",source+":"+path])
+          previous=subprocess.check_output(["git","show",source+"^:"+paths[0]])
+          anchor=b'    "oauth_provider_userinfo",\n'
+          assert previous.count(anchor)==2
+          assert Path(paths[0]).read_bytes()==previous.replace(anchor,anchor+b'    "oauth_provider_data_api",\n')
+          PYTHON
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.4'
+
+      - name: Verify signed production base and router
+        run: |
+          set -euo pipefail
+          cosign verify "$BASE_IMAGE" --certificate-identity "$BASE_SIGNER" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+          docker pull --quiet "$BASE_IMAGE"
+          mkdir -p /tmp/hotfix/base
+          cid=$(docker create "$BASE_IMAGE")
+          docker cp "$cid:/app/app" /tmp/hotfix/base/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/base/versions
+          docker rm "$cid" >/dev/null
+          git show "$SOURCE^:apps/api/app/routers/v1/oauth_provider.py" | cmp - /tmp/hotfix/base/app/routers/v1/oauth_provider.py
+          test ! -e /tmp/hotfix/base/app/routers/v1/oauth_provider_data_api.py
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE }}
+          push: true
+          tags: ${{ env.TARGET }}:hotfix-depot-membership-${{ github.sha }}
+          provenance: false
+          sbom: false
+
+      - name: Verify the exact image delta and exercise admission offline
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          image="$TARGET@$DIGEST"
+          docker pull --quiet "$image"
+          python3 - "$BASE_IMAGE" "$image" <<'PYTHON'
+          import json,subprocess,sys
+          def layers(image):
+              return json.loads(subprocess.check_output(["docker","image","inspect",image]))[0]["RootFS"]["Layers"]
+          before,after=map(layers,sys.argv[1:])
+          assert after[:-1]==before
+          PYTHON
+          mkdir -p /tmp/hotfix/new
+          cid=$(docker create "$image")
+          docker cp "$cid:/app/app" /tmp/hotfix/new/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/new/versions
+          docker rm "$cid" >/dev/null
+          for filename in oauth_provider.py oauth_provider_data_api.py; do
+            cp "apps/api/app/routers/v1/$filename" "/tmp/hotfix/base/app/routers/v1/$filename"
+          done
+          diff -r -x __pycache__ /tmp/hotfix/base/app /tmp/hotfix/new/app
+          diff -r -x __pycache__ /tmp/hotfix/base/versions /tmp/hotfix/new/versions
+          docker run --rm -i --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
+            --entrypoint python -e ENVIRONMENT=test -e PYTHONDONTWRITEBYTECODE=1 \
+            -e DATABASE_URL=postgresql+asyncpg://verify:verify@127.0.0.1:5432/verify \
+            -e REDIS_URL=redis://127.0.0.1:6379/0 -e SECRET_KEY=hotfix-verification-only \
+            -e JWT_SECRET_KEY=hotfix-verification-only -e CORS_ORIGINS=http://localhost:3000 \
+            "$image" - < "$HOTFIX_DIR/check_image.py"
+
+      # Same retry as docker-publish.yml: a lost signature once cost a deploy.
+      - name: Sign image with cosign
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          IMAGE_REF="${TARGET}@${DIGEST}"
+          for attempt in 1 2 3; do
+            if cosign sign --yes "${IMAGE_REF}"; then
+              echo "Signed ${IMAGE_REF}"
+              exit 0
+            fi
+            wait=$((attempt * 15))
+            echo "::warning::cosign sign failed for ${IMAGE_REF}; retrying in ${wait}s..."
+            sleep "$wait"
+          done
+          echo "::error::cosign sign failed 3 times for ${IMAGE_REF}."
+          exit 1
+
+      - name: Record verified digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          printf '%s\n' "## Depot membership API, row 18" "Source: $SOURCE" "Base: $BASE_IMAGE" "Signed image: $TARGET@$DIGEST" "Owner exception: $REASON" >> "$GITHUB_STEP_SUMMARY"

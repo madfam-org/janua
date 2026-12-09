@@ -4,8 +4,8 @@
   "service": "janua-dashboard",
   "owner": "madfam-org/janua",
   "coverage": "partial",
-  "source_revision": "5a04050e9906d5ca5aa6b057d548656ba258f8fb",
-  "observed_at": "2026-12-09T18:17:04Z",
+  "source_revision": "cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1",
+  "observed_at": "2026-12-09T20:54:27Z",
   "capabilities": [
     {
       "id": "account-profile",
@@ -13,7 +13,7 @@
       "job": "Consultar los datos de perfil de la cuenta que inició sesión.",
       "audience": "authenticated",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/profile/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/profile/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -21,7 +21,7 @@
           "action": "read",
           "access": "authenticated",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/profile/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/profile/page.tsx"
         }
       ],
       "offers": []
@@ -32,7 +32,7 @@
       "job": "Revisar las llaves de acceso registradas en la cuenta.",
       "audience": "authenticated",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/profile/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/profile/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -40,7 +40,7 @@
           "action": "read",
           "access": "authenticated",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/profile/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/profile/page.tsx"
         }
       ],
       "offers": []
@@ -51,7 +51,7 @@
       "job": "Encontrar las organizaciones disponibles para administrar sus miembros.",
       "audience": "authenticated",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/organizations/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/organizations/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -59,7 +59,7 @@
           "action": "read",
           "access": "authorized_organization_user",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/organizations/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/organizations/page.tsx"
         }
       ],
       "offers": []
@@ -70,7 +70,7 @@
       "job": "Consultar los metadatos del emisor para configurar un cliente.",
       "audience": "public",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/api/app/main.py",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/main.py",
       "surfaces": [
         {
           "kind": "api",
@@ -78,7 +78,7 @@
           "action": "read",
           "access": "anonymous",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/api/app/main.py"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/main.py"
         }
       ],
       "offers": []
@@ -89,7 +89,7 @@
       "job": "Consultar las claves públicas publicadas por la instancia.",
       "audience": "public",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/api/app/main.py",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/main.py",
       "surfaces": [
         {
           "kind": "api",
@@ -97,7 +97,7 @@
           "action": "read",
           "access": "anonymous",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/api/app/main.py"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/main.py"
         }
       ],
       "offers": []
@@ -108,7 +108,7 @@
       "job": "Consultar las aplicaciones que un administrador puede gestionar y sus URI de redirección.",
       "audience": "authenticated",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/settings/oauth-clients/page.tsx",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/settings/oauth-clients/page.tsx",
       "surfaces": [
         {
           "kind": "browser",
@@ -116,7 +116,7 @@
           "action": "read",
           "access": "authorized_administrator",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/apps/dashboard/app/settings/oauth-clients/page.tsx"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/dashboard/app/settings/oauth-clients/page.tsx"
         }
       ],
       "offers": []
@@ -127,15 +127,15 @@
       "job": "Consultar las bibliotecas disponibles para integrar la autenticación.",
       "audience": "public",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/README.md",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/README.md",
       "surfaces": [
         {
           "kind": "browser",
-          "entry": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/README.md",
+          "entry": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/README.md",
           "action": "read",
           "access": "anonymous",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/README.md"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/README.md"
         }
       ],
       "offers": []
@@ -146,15 +146,35 @@
       "job": "Consultar el alcance y las pruebas preliminares de la herramienta de migración beta.",
       "audience": "public",
       "lifecycle": "implemented",
-      "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/scripts/migration/README.md",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/scripts/migration/README.md",
       "surfaces": [
         {
           "kind": "browser",
-          "entry": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/scripts/migration/README.md",
+          "entry": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/scripts/migration/README.md",
           "action": "read",
           "access": "anonymous",
           "observed": "source_reviewed",
-          "evidence_url": "https://github.com/madfam-org/janua/blob/5a04050e9906d5ca5aa6b057d548656ba258f8fb/scripts/migration/README.md"
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/scripts/migration/README.md"
+        }
+      ],
+      "offers": []
+    },
+    {
+      "id": "depot-membership-admission",
+      "label": "Validación de membresía para Depot",
+      "job": "Verificar si la persona sigue activa en la organización autorizada para el cliente y la base de datos de Depot.",
+      "audience": "authenticated",
+      "lifecycle": "implemented",
+      "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/routers/v1/oauth_provider_data_api.py",
+      "surfaces": [
+        {
+          "kind": "api",
+          "entry": "GET /api/v1/oauth/data-api/membership",
+          "action": "read",
+          "access": "authenticated",
+          "observed": "source_reviewed",
+          "evidence_url": "https://github.com/madfam-org/janua/blob/cc55b8dcafd1039b8e3e55859b70bfe01a06d5d1/apps/api/app/routers/v1/oauth_provider_data_api.py",
+          "setup": "Token de acceso de la persona con alcance data-api, cliente registrado y audiencia del complemento."
         }
       ],
       "offers": []
