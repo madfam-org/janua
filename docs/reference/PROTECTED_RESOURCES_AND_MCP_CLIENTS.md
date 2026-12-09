@@ -369,3 +369,28 @@ grant's, or a default-flow code), `invalid_scope` (a refresh that adds scopes),
 - Consent grants are logged (`oauth.resource_consent.granted`,
   `oauth.resource_token.issued`) but not written to `audit_logs`: the audit
   event type is a database enum and a new value needs a migration.
+
+## Enclii Depot Data API
+
+For each Data API request, the Depot gateway sends the original human access token to
+`GET /api/v1/oauth/data-api/membership` on its configured Janua issuer using the
+`Authorization: Bearer` header. The route accepts no parameters. Its response is
+marked `Cache-Control: no-store`. The gateway must deny access on a non-200 response,
+a redirect, an unavailable service, or any mismatch with its expected subject, tenant,
+registered client or addon audience.
+
+Janua validates the access-token signature, issuer, expiry and revocation. A Depot token
+has one audience, `urn:enclii:depot:<canonical lowercase addon UUID>`, the granted
+`data-api` scope, and the scalar `authenticated` role. Janua rechecks the enabled
+OAuth registration, its current audience, owning organization, allowed scope and human
+authorization-code grant. A database join must find the same enabled human user and
+an active membership in that client's organization. This also applies when the person
+has several memberships. Session cookies, technical logins and machine tokens cannot
+satisfy the check. No client or membership is created here.
+
+A successful response has exactly `active: true`, `sub` (user UUID), `tenant_id`
+(organization UUID), `client_id` and `aud` (the full addon URN). A malformed or
+ineligible bearer receives 401, a missing active grant or membership receives 403,
+and an unavailable authority receives 503. Requests with parameters receive 400.
+This approval is limited to the current request and exposes no roster, user profile
+or roles for other applications.
