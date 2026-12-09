@@ -58,6 +58,7 @@ MODULES = (
     "oauth_provider_grants",
     "oauth_provider_token",
     "oauth_provider_userinfo",
+    "oauth_provider_data_api",
 )
 
 # The route modules, imported in the order their routes were declared here:
@@ -69,6 +70,7 @@ for _route_module in (
     "oauth_provider_consent",
     "oauth_provider_token",
     "oauth_provider_userinfo",
+    "oauth_provider_data_api",
 ):
     importlib.import_module(f"app.routers.v1.{_route_module}")
 
