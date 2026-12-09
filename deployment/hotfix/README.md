@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** (`k8s/overlays/production/kustomization.yaml`,
-`janua-api`): `sha256:eeef7c28e7b2fb3e948296b6c656452dfa84bdb1d06ec6581705ddbc3b437379`,
-the Panal publisher scope hotfix (row 17), pinned 2026-12-06. Before it: `sha256:a5671007…` (row 16).
+`janua-api`): `sha256:81187bcccd25d83606bf34f485d472726f8924f3b0fd704c417f0829af744e41`,
+the Depot human membership reader (row 18), pinned 2026-12-09. Before it: `sha256:eeef7c28…` (row 17).
 
 ## The chain, oldest first
 
@@ -45,6 +45,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 15 | [`janua-api-roles-filter`](janua-api-roles-filter/README.md) | janua#801's filter in the OIDC handler (the hunk row 14 left out) | `ae191e86` | `routers/v1/oauth_provider_shared.py` | `sha256:0b8b5cfd…` | pin PR of 2026-11-21 |
 | 16 | [`janua-api-expires-in`](janua-api-expires-in/README.md) | #860 | `2dc62eeb` | `routers/v1/oauth_provider_grants.py` | `sha256:a5671007…` | pin PR of 2026-11-24 |
 | 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | `sha256:eeef7c28…` | pin PR of 2026-12-06 |
+| 18 | [`janua-api-depot-membership`](janua-api-depot-membership/README.md) | #898 | `cc55b8dc` | `routers/v1/oauth_provider_data_api.py`, two registration lines in `routers/v1/oauth_provider.py` | `sha256:81187bcc…` | pin PR of 2026-12-09 |
 
 A later row overrides an earlier one for the same path (row 1, then row 6,
 then row 10, then row 14's whole-tree lay, then row 17, for
