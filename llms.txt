@@ -107,7 +107,9 @@ Compact LLM context index for this repository.
 - A tracking host serves only `/e/o/*` and `/e/c/*`; everything else is 404
   and websockets are closed (1008) by `TrackingHostScopeMiddleware`.
 - Production migrations are applied by hand; `PROD_ALEMBIC_STATE.json` records
-  them (at `022_user_primary_organization` since 2026-11-16).
+  them (at `022_user_primary_organization` since 2026-11-16). The repository's
+  head is `023_oauth_client_jwt_bearer` (the jwt-bearer binding table,
+  `docs/jwt-bearer-grant.md`), not applied to production as of 2026-12-10.
 
 ## Build and CI facts (2026-10-01)
 

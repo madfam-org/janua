@@ -4,7 +4,9 @@
 >
 > Cómo verificar un token (issuer, selección de llave, `type`, audiencias):
 > [ISSUER_AND_JWKS.md](../reference/ISSUER_AND_JWKS.md). Tokens de servicio
-> (`client_credentials`): [service-tokens.md](../service-tokens.md).
+> (`client_credentials`): [service-tokens.md](../service-tokens.md). Token de una
+> cuenta técnica obtenido sin navegador con una llave (`token_use: jwt_bearer`,
+> sin `auth_time` ni `amr`): [jwt-bearer-grant.md](../jwt-bearer-grant.md).
 
 Dos cambios que van juntos y **no deben separarse**:
 

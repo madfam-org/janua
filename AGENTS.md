@@ -1241,6 +1241,8 @@ pg_restore --list janua_backup_*.sql | head
   token): [`docs/reference/ISSUER_AND_JWKS.md`](docs/reference/ISSUER_AND_JWKS.md):
   issuer selection, JWKS URL, `kid` rotation (hard cut, one key published),
   `aud` per token type. Service clients: [`docs/service-tokens.md`](docs/service-tokens.md).
+  A machine key that obtains a token for one technical account (RFC 7523
+  jwt-bearer, platform-admin registration, no `auth_time`): [`docs/jwt-bearer-grant.md`](docs/jwt-bearer-grant.md).
 - **Data-subject request exports**: only the subject or a platform admin
   (`users.is_admin`) can read `GET /api/v1/compliance/data-subject-request/{id}/data`;
   everyone else gets the unknown-id 404. Read-only audit:

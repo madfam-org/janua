@@ -253,7 +253,12 @@ assignee pickers and document-signature fields. It is `false` for every person,
 and reported on `/users/{id}`, `/users/` and
 `/organizations/{id}/members` as well. Not to be confused with
 `client_credentials` service tokens, which have no user row at all (see
-`docs/service-tokens.md`). Full contract:
+`docs/service-tokens.md`). A technical account can also receive a token with no
+browser through the RFC 7523 jwt-bearer grant: that token carries
+`is_service_account: true` and `token_use: "jwt_bearer"` and never `auth_time`
+or `amr` (see `docs/jwt-bearer-grant.md`, which also documents
+`PUT`/`GET /api/v1/oauth/clients/{id}/jwt-bearer` and
+`DELETE /api/v1/oauth/clients/{id}/jwt-bearer/keys/{kid}`). Full contract:
 [`docs/architecture/CLAIMS_DE_ORGANIZACION_Y_SERVICE_PRINCIPALS.md`](../architecture/CLAIMS_DE_ORGANIZACION_Y_SERVICE_PRINCIPALS.md).
 
 ### Update User Profile
