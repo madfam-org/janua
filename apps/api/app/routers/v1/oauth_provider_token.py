@@ -13,12 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.redis import ResilientRedisClient
+from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
 from app.routers.v1 import oauth_provider_shared as _oauth_provider_shared
 from app.routers.v1.oauth_provider_grants import (
     _handle_authorization_code_grant,
     _handle_client_credentials_grant,
     _handle_refresh_token_grant,
 )
+from app.routers.v1.oauth_provider_jwt_bearer import _handle_jwt_bearer_grant
 from app.routers.v1.oauth_provider_resource_tokens import _token_for_protected_resource
 from app.routers.v1.oauth_provider_resources import _resource_values
 from app.routers.v1.oauth_provider_schemas import TokenResponse
@@ -40,6 +42,7 @@ async def token(
     code_verifier: Optional[str] = Form(None),
     scope: Optional[str] = Form(None),
     resource: Optional[List[str]] = Form(None),
+    assertion: Optional[str] = Form(None),
     db: AsyncSession = Depends(get_db),
     redis: ResilientRedisClient = Depends(_oauth_provider_shared.get_redis),
 ):
@@ -52,6 +55,9 @@ async def token(
     - authorization_code: Exchange auth code for access/refresh/id tokens
     - refresh_token: Get new access token using refresh token
     - client_credentials: Get short-lived machine tokens for service accounts
+    - urn:ietf:params:oauth:grant-type:jwt-bearer (RFC 7523): a signed
+      `assertion` for the one technical account bound to an admin-registered
+      client. No secret, no refresh token. See docs/jwt-bearer-grant.md.
 
     Protected resources (RFC 8707): a request with `resource`, from an https
     `client_id` (CIMD), or presenting a resource refresh token is handled by
@@ -72,6 +78,23 @@ async def token(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="invalid_client: Invalid Basic auth",
             )
+
+    if grant_type == JWT_BEARER_GRANT:
+        # Before client-secret authentication: the assertion's signature is the
+        # client's only credential. Never a protected-resource (RFC 8707) token.
+        if resource:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="invalid_target: this grant does not issue resource tokens",
+            )
+        return await _handle_jwt_bearer_grant(
+            request=request,
+            assertion=assertion,
+            client_id=client_id,
+            client_secret=client_secret,
+            db=db,
+            redis=redis,
+        )
 
     resource_values = _resource_values(resource)
     if (

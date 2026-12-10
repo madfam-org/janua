@@ -12,6 +12,24 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
+
+#: Grant types a client row may name. ``jwt-bearer`` (RFC 7523) is reserved to
+#: platform admins (`core/reserved_oauth_grants.py`) and never mixes with
+#: another grant.
+VALID_GRANT_TYPES = frozenset(
+    {"authorization_code", "refresh_token", "client_credentials", "implicit", JWT_BEARER_GRANT}
+)
+
+
+def _validated_grant_types(grant_types: List[str]) -> List[str]:
+    for grant_type in grant_types:
+        if grant_type not in VALID_GRANT_TYPES:
+            raise ValueError(f"Invalid grant type: {grant_type}")
+    if JWT_BEARER_GRANT in grant_types and grant_types != [JWT_BEARER_GRANT]:
+        raise ValueError("The jwt-bearer grant cannot be combined with any other grant")
+    return grant_types
+
 
 class OAuthClientCreate(BaseModel):
     """Schema for creating a new OAuth2 client"""
@@ -139,18 +157,9 @@ class OAuthClientCreate(BaseModel):
     @classmethod
     def validate_grant_types(cls, v: Optional[List[str]]) -> List[str]:
         """Validate OAuth grant types"""
-        valid_types = {
-            "authorization_code",
-            "refresh_token",
-            "client_credentials",
-            "implicit",
-        }
         if v is None:
             return ["authorization_code", "refresh_token"]
-        for grant_type in v:
-            if grant_type not in valid_types:
-                raise ValueError(f"Invalid grant type: {grant_type}")
-        return v
+        return _validated_grant_types(v)
 
     @model_validator(mode="after")
     def validate_redirects_for_grants(self) -> "OAuthClientCreate":
@@ -161,6 +170,17 @@ class OAuthClientCreate(BaseModel):
             raise ValueError(
                 "redirect_uris are required for authorization_code or implicit clients"
             )
+        if JWT_BEARER_GRANT in grant_types:
+            # The shape the token endpoint re-checks at every request
+            # (`services/jwt_bearer_grant.require_client_shape`).
+            if self.redirect_uris:
+                raise ValueError("A jwt-bearer client has no redirect URIs")
+            if self.is_confidential is False:
+                raise ValueError("A jwt-bearer client must be confidential")
+            if not (self.audience or self.client_key):
+                raise ValueError("A jwt-bearer client requires an audience of its own")
+            if self.allowed_scopes != ["openid"]:
+                raise ValueError("A jwt-bearer client's allowed_scopes must be exactly ['openid']")
         return self
 
 
@@ -176,6 +196,12 @@ class OAuthClientUpdate(BaseModel):
     logo_url: Optional[str] = Field(None, max_length=500)
     website_url: Optional[str] = Field(None, max_length=500)
     is_active: Optional[bool] = None
+
+    @field_validator("grant_types")
+    @classmethod
+    def validate_grant_types(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        """Only known grant types; jwt-bearer never mixed with another."""
+        return None if v is None else _validated_grant_types(v)
 
     @field_validator("redirect_uris")
     @classmethod

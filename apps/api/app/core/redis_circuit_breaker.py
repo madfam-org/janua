@@ -467,6 +467,23 @@ class ResilientRedisClient:
 
         return await self._strict(operation)
 
+    async def strict_incr(self, key: str, ex: int) -> int:
+        """INCR key, giving it a lifetime of ``ex`` seconds when this call created it.
+
+        A fixed-window counter whose answer comes from Redis itself, so every
+        replica counts against the same window. Raises RedisUnavailableError
+        when Redis cannot answer: a caller that limits on this count refuses
+        rather than run unlimited.
+        """
+
+        async def operation(client: redis.Redis) -> int:
+            count = int(await client.incr(key))
+            if count == 1:
+                await client.expire(key, ex)
+            return count
+
+        return await self._strict(operation)
+
     async def strict_get(self, key: str) -> Optional[Any]:
         """GET key from Redis itself (None = absent), or raise RedisUnavailableError."""
         return await self._strict(lambda client: client.get(key))

@@ -330,6 +330,14 @@ async def _verify_own_access_token(token: str) -> Optional[dict]:
             logger.warning("Session token carries no usable audience claim")
             return None
 
+    if payload.get("token_use") == "jwt_bearer":
+        # A jwt-bearer token (RFC 7523, docs/jwt-bearer-grant.md) was obtained
+        # with a machine key, not by a person signing in. It is never a Janua
+        # session: presented as the SSO cookie it must not turn into an
+        # authorization code, which would yield an ordinary person's token.
+        logger.warning("Session token refused: jwt-bearer token is not a session")
+        return None
+
     if await token_revocation.is_revoked(await get_redis(), payload, "access"):
         logger.info("Session token refused: revoked")
         return None

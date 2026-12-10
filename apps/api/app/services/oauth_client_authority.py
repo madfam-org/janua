@@ -1,7 +1,8 @@
 """Who may register or reconfigure an OAuth client, and which clients a
 service boundary may trust.
 
-Two halves, one registry (`core/reserved_oauth_boundaries.py`):
+Two halves, one registry (`core/reserved_oauth_boundaries.py` for names,
+audiences and scopes; `core/reserved_oauth_grants.py` for grant types):
 
 **Registration** (`authorize_client_registration`, `authorize_client_update`,
 `authorize_reserved_client_management`). A platform admin (`User.is_admin`) may
@@ -9,7 +10,8 @@ register anything. Everyone else:
 
 - may bind a client to an organization only when they own it or hold an
   ACTIVE ``admin``/``owner`` membership in it;
-- may not use a reserved name, audience or scope;
+- may not use a reserved name, audience, scope or grant type
+  (``jwt-bearer``, RFC 7523);
 - may not request the ``client_credentials`` grant for a client with no
   organization (a machine identity with no tenant is platform authority);
 - may not pin a ``client_id`` (an operator feature for fixed ids across
@@ -39,6 +41,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.reserved_oauth_boundaries import client_is_reserved, reserved_fields
+from app.core.reserved_oauth_grants import client_grants_reserved, reserved_grant_fields
 from app.models import OAuthClient, Organization, OrganizationMember, User
 
 ORG_ADMIN_ROLES = ("admin", "owner")
@@ -105,7 +108,10 @@ async def authorize_client_registration(
     """Raise 403 unless ``user`` may register a client with these values."""
     if is_platform_admin(user):
         return
-    _refuse_reserved(reserved_fields(name=name, audience=audience, scopes=scopes))
+    _refuse_reserved(
+        reserved_fields(name=name, audience=audience, scopes=scopes)
+        + reserved_grant_fields(list(grant_types or []))
+    )
     if pinned_client_id:
         raise _forbidden("Platform admin privileges required to pin a client_id")
     if organization_id is not None:
@@ -136,6 +142,7 @@ async def authorize_client_update(
             audience=changes.get("audience", client.audience),
             scopes=changes.get("allowed_scopes", client.allowed_scopes),
         )
+        + reserved_grant_fields(changes.get("grant_types", client.grant_types))
     )
     if not {"audience", "allowed_scopes", "grant_types"}.intersection(changes):
         return
@@ -149,7 +156,9 @@ async def authorize_client_update(
 
 def authorize_reserved_client_management(user: User, client: OAuthClient) -> None:
     """Editing or rotating a client that holds a reserved value is platform-admin only."""
-    if not is_platform_admin(user) and client_is_reserved(client):
+    if not is_platform_admin(user) and (
+        client_is_reserved(client) or client_grants_reserved(client)
+    ):
         raise _forbidden("Platform admin privileges required to manage this OAuth client")
 
 

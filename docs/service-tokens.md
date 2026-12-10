@@ -1,5 +1,9 @@
 # Janua Service Tokens (machine-to-machine auth)
 
+> A caller whose resource server refuses machine tokens and accepts only a
+> signed-in account uses the [jwt-bearer grant](jwt-bearer-grant.md) instead:
+> one machine key, one technical account, platform-admin registration only.
+
 Cross-service identity for the RFC 0024 §P4 consolidations:
 
 | Flow | Service client | Scope | Token audience | Resource server |
