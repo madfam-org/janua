@@ -1,10 +1,10 @@
 # RFC 7523 jwt-bearer grant: hotfix image, production API row 19 (owner exception)
 
-**Status (2026-12-10): approved by the owner, not built, not pinned.**
-Production still runs row 18 (`janua-api@sha256:81187bcc…`). Nothing here
-changes production until janua#902 is merged, this folder is merged, the image
-is built and a separate pull request pins it. The full list of what production
-runs is in [`../README.md`](../README.md).
+**Status (2026-12-11): built, signed and pinned in production
+(`janua-api@sha256:7273f462…`).** Migration 023 was applied by hand and read
+back on 2026-12-11, before the image. Row 18 (`sha256:81187bcc…`) is the
+rollback. The full list of what production runs is in
+[`../README.md`](../README.md).
 
 ## Why
 
@@ -166,9 +166,9 @@ this folder. In short, after janua#902 and this folder are merged:
 | | |
 |---|---|
 | Approved by | Owner, 2026-12-10 (in session): «Go with the hotfix row for janua#902». Scope: janua#902's application files and migration file, with janua#883's additive dependency it imports, on top of production's row 18 |
-| Built by | none yet |
-| Hotfix digest | none yet |
-| Replaces | would replace row 18, `sha256:81187bcccd25d83606bf34f485d472726f8924f3b0fd704c417f0829af744e41` |
+| Built by | [run 48702389149](https://github.com/madfam-org/janua/actions/runs/48702389149), built, verified and signed from `main` at `bcb9c4d0a` on 2026-12-11 |
+| Hotfix digest | `sha256:7273f462f035b8aaa0010d414e813fb969dee742af46fa97203614a1d0d96a8f` |
+| Replaces | `sha256:81187bcccd25d83606bf34f485d472726f8924f3b0fd704c417f0829af744e41` (row 18) |
 | Delta | sixteen files, `files.sha256`: janua#902's, `dependencies.py` at `a095134c` (janua#883), three folder copies, `023_oauth_client_jwt_bearer.py` |
 
 ## Rollback
