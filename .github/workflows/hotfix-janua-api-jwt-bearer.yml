@@ -1,0 +1,305 @@
+# Builds the owner-exception hotfix image of row 19: the image production runs
+# (row 18) plus janua#902, the RFC 7523 jwt-bearer grant, and the additive
+# require_human_platform_admin dependency of janua#883 that janua#902 imports.
+# Production's copies of oauth_clients.py, oauth_provider_shared.py and
+# oauth_client_service.py are not main's, so those three come from the folder:
+# production's copy plus only janua#902's hunks. Migration 023 ships as a file;
+# the schema change is the operator SQL, applied by hand. See
+# deployment/hotfix/janua-api-jwt-bearer/README.md.
+#
+# It builds ONE image and writes nothing to staging, production, the database or
+# this repository. Pinning the result in production is a separate reviewed PR.
+# The promotion hold (scripts/staging/promotion_runtime_guard.py) is untouched.
+# Delete this workflow and that folder once a normal promotion replaces the
+# hotfix in production.
+name: Hotfix image (RFC 7523 jwt-bearer grant)
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why build it now (shown in the run summary; required)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # cosign keyless signing via OIDC
+
+concurrency:
+  group: hotfix-janua-api-jwt-bearer
+  cancel-in-progress: false
+
+env:
+  # The digest production runs (row 18, the Depot membership reader of janua#898,
+  # run 48404951922).
+  BASE_IMAGE: ghcr.io/madfam-org/janua-api@sha256:81187bcccd25d83606bf34f485d472726f8924f3b0fd704c417f0829af744e41
+  # The workflow that built and signed BASE_IMAGE.
+  BASE_SIGNER: https://github.com/madfam-org/janua/.github/workflows/hotfix-janua-api-depot-membership.yml@refs/heads/main
+  # Production's copy of every file this row modifies: row 14 laid apps/api/app
+  # at this commit and kept none of them at an older copy; rows 15 to 18 shipped
+  # oauth_provider_shared.py at this same commit and other files.
+  PREVIOUS: ae191e8669efad2a86f54e3513361969c2d75679
+  # main when janua#902 branched: the copies janua#902's diff is taken against.
+  MAIN_BEFORE: 17dff1780163e2fe4771230c88174fc4aa3ba3f3
+  # janua#883's merge: dependencies.py at this commit is PREVIOUS's plus 27 added lines.
+  CONVERGE_SOURCE: a095134c1123e0d1c2a7121ee230e1f25f829862
+  # The change this row ships; its merge commit on main is found by its subject.
+  SOURCE_PR: "902"
+  HOTFIX_DIR: deployment/hotfix/janua-api-jwt-bearer
+  DOCKERFILE: deployment/hotfix/janua-api-jwt-bearer/Dockerfile
+  TARGET: ghcr.io/madfam-org/janua-api
+
+jobs:
+  build:
+    name: Build, verify and sign
+    runs-on: ${{ vars.ARC_BOOTSTRAP_COMPLETE == 'true' && 'madfam-runners-blue' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Build the hotfix from main only, where the Dockerfile and the change were reviewed."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # PREVIOUS, MAIN_BEFORE, CONVERGE_SOURCE and the merge must be reachable
+
+      - name: Dockerfile is the base plus the row's ten layers
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          base, folder = os.environ["BASE_IMAGE"], os.environ["HOTFIX_DIR"]
+          a = "apps/api/app/"
+          copy = "COPY --chown=janua:python "
+          expected = [
+              "FROM " + base,
+              copy + f"{a}core/oauth_metadata.py {a}core/redis_circuit_breaker.py {a}core/reserved_oauth_grants.py /app/app/core/",
+              copy + f"{a}dependencies.py {a}main_routers.py /app/app/",
+              copy + f"{a}models/oauth_client_jwt_bearer.py /app/app/models/",
+              copy + f"{a}routers/v1/oauth_client_jwt_bearer.py {a}routers/v1/oauth_provider_jwt_bearer.py {a}routers/v1/oauth_provider_token.py /app/app/routers/v1/",
+              copy + f"{a}schemas/oauth_client.py /app/app/schemas/",
+              copy + f"{a}services/jwt_bearer_grant.py {a}services/oauth_client_authority.py /app/app/services/",
+              copy + f"{folder}/oauth_clients.py.shipped /app/app/routers/v1/oauth_clients.py",
+              copy + f"{folder}/oauth_provider_shared.py.shipped /app/app/routers/v1/oauth_provider_shared.py",
+              copy + f"{folder}/oauth_client_service.py.shipped /app/app/services/oauth_client_service.py",
+              copy + "apps/api/alembic/versions/023_oauth_client_jwt_bearer.py /app/alembic/versions/",
+          ]
+          lines = [l for l in Path(os.environ["DOCKERFILE"]).read_text().splitlines() if l.strip() and not l.lstrip().startswith("#")]
+          assert lines == expected, "\n".join(lines)
+          print("The Dockerfile is the FROM and the ten reviewed COPY layers.")
+          PYTHON
+
+      - name: The shipped files are janua#902's, against production's copies
+        run: |
+          set -euo pipefail
+          # Content: every shipped file is byte-for-byte the reviewed copy.
+          sha256sum --check --strict "$HOTFIX_DIR/files.sha256"
+          # Provenance: janua#902 is merged into this main (squash or merge
+          # commit), and main's copies are still its copies.
+          merge=$(git log --format=%H -n 1 -E --grep="\(#${SOURCE_PR}\)\$" --grep="^Merge pull request #${SOURCE_PR} " HEAD)
+          [[ -n "$merge" ]] || { echo "::error::No commit on this main merges janua#${SOURCE_PR}."; exit 1; }
+          repo_files=$(grep -v " ${HOTFIX_DIR}/" "$HOTFIX_DIR/files.sha256" | awk '{print $2}')
+          for f in $repo_files; do
+            git diff --quiet "$merge" HEAD -- "$f" || { echo "::error::$f changed on main after janua#${SOURCE_PR} ($merge)."; exit 1; }
+          done
+          # The six files the row ships from main whole: production's copy is the
+          # copy janua#902's diff was taken against, so the shipped copy is
+          # production's plus janua#902's hunks alone.
+          for f in core/oauth_metadata.py core/redis_circuit_breaker.py main_routers.py routers/v1/oauth_provider_token.py schemas/oauth_client.py services/oauth_client_authority.py; do
+            git diff --quiet "$PREVIOUS" "$MAIN_BEFORE" -- "apps/api/app/$f" || { echo "::error::production's $f is not the copy janua#902 changed."; exit 1; }
+          done
+          # dependencies.py: production's copy plus janua#883's 27 added lines, nothing removed.
+          git diff --quiet "$PREVIOUS" "$CONVERGE_SOURCE^" -- apps/api/app/dependencies.py
+          git diff --quiet "$CONVERGE_SOURCE" HEAD -- apps/api/app/dependencies.py
+          [[ "$(git diff --numstat "$PREVIOUS" "$CONVERGE_SOURCE" -- apps/api/app/dependencies.py | cut -f1,2)" == "$(printf '27\t0')" ]]
+          # The five new modules and migration 023 do not exist in production's tree.
+          for f in apps/api/app/core/reserved_oauth_grants.py apps/api/app/models/oauth_client_jwt_bearer.py apps/api/app/routers/v1/oauth_client_jwt_bearer.py apps/api/app/routers/v1/oauth_provider_jwt_bearer.py apps/api/app/services/jwt_bearer_grant.py; do
+            if git cat-file -e "$PREVIOUS:$f" 2>/dev/null; then echo "::error::$f already exists at PREVIOUS."; exit 1; fi
+          done
+          grep -qxF 'revision = "023_oauth_client_jwt_bearer"' apps/api/alembic/versions/023_oauth_client_jwt_bearer.py
+          grep -qxF 'down_revision = "022_user_primary_organization"' apps/api/alembic/versions/023_oauth_client_jwt_bearer.py
+          # The three folder copies differ from production's copies by exactly the reviewed .diff.
+          mkdir -p /tmp/hotfix/previous
+          for pair in oauth_clients:routers/v1/oauth_clients.py oauth_provider_shared:routers/v1/oauth_provider_shared.py oauth_client_service:services/oauth_client_service.py; do
+            name=${pair%%:*}; path=${pair#*:}
+            git show "$PREVIOUS:apps/api/app/$path" > "/tmp/hotfix/previous/$name.py"
+            { git diff --no-index --no-color -U3 "/tmp/hotfix/previous/$name.py" "$HOTFIX_DIR/$name.py.shipped" || true; } | sed -n '/^@@/,$p' > "/tmp/hotfix/$name.diff"
+            cmp "/tmp/hotfix/$name.diff" "$HOTFIX_DIR/$name.diff" || { echo "::error::$name.py.shipped differs from production's copy by more than $name.diff."; exit 1; }
+          done
+          echo "Sixteen files: thirteen at janua#902's merge ($merge), three folder copies that are production's plus the reviewed hunks."
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.4'
+
+      # Proves the base is row 18 (signed by row 18's workflow on main) and that
+      # its copies of the files this row modifies are PREVIOUS's.
+      - name: Base image is row 18
+        run: |
+          set -euo pipefail
+          # Production still pins row 18 (read only).
+          grep -qxF "    digest: ${BASE_IMAGE#*@}" k8s/overlays/production/kustomization.yaml || {
+            echo "::error::Production no longer pins ${BASE_IMAGE}; rebase this row on the current pin."; exit 1; }
+          cosign verify "$BASE_IMAGE" \
+            --certificate-identity "$BASE_SIGNER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          docker pull --quiet "$BASE_IMAGE"
+          mkdir -p /tmp/hotfix/base
+          cid=$(docker create "$BASE_IMAGE")
+          docker cp "$cid:/app/app" /tmp/hotfix/base/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/base/versions
+          docker rm "$cid" >/dev/null
+          for f in core/oauth_metadata.py core/redis_circuit_breaker.py dependencies.py main_routers.py routers/v1/oauth_clients.py routers/v1/oauth_provider_shared.py routers/v1/oauth_provider_token.py schemas/oauth_client.py services/oauth_client_authority.py services/oauth_client_service.py; do
+            git show "$PREVIOUS:apps/api/app/$f" | cmp - "/tmp/hotfix/base/app/$f"
+          done
+          for f in core/reserved_oauth_grants.py models/oauth_client_jwt_bearer.py routers/v1/oauth_client_jwt_bearer.py routers/v1/oauth_provider_jwt_bearer.py services/jwt_bearer_grant.py; do
+            test ! -e "/tmp/hotfix/base/app/$f"
+          done
+          test -e /tmp/hotfix/base/versions/022_user_primary_organization.py
+          test ! -e /tmp/hotfix/base/versions/023_oauth_client_jwt_bearer.py
+          echo "The base is signed by row 18's workflow and carries PREVIOUS's copies of the ten modified files."
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE }}
+          push: true
+          tags: ${{ env.TARGET }}:hotfix-jwt-bearer-${{ github.sha }}
+          provenance: false
+          sbom: false
+
+      - name: Hotfix differs from the base by exactly the row's files
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          new="${TARGET}@${DIGEST}"
+          docker pull --quiet "$new"
+          python3 - "$BASE_IMAGE" "$new" <<'PYTHON'
+          import json, subprocess, sys
+          def layers(image):
+              return json.loads(subprocess.check_output(["docker", "image", "inspect", image]))[0]["RootFS"]["Layers"]
+          before, after = map(layers, sys.argv[1:])
+          assert len(after) == len(before) + 10 and after[: len(before)] == before, (len(before), len(after))
+          PYTHON
+          mkdir -p /tmp/hotfix/new
+          cid=$(docker create "$new")
+          docker cp "$cid:/app/app" /tmp/hotfix/new/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/new/versions
+          docker rm "$cid" >/dev/null
+          cp -a /tmp/hotfix/base /tmp/hotfix/expected
+          for f in core/oauth_metadata.py core/redis_circuit_breaker.py core/reserved_oauth_grants.py dependencies.py main_routers.py models/oauth_client_jwt_bearer.py routers/v1/oauth_client_jwt_bearer.py routers/v1/oauth_provider_jwt_bearer.py routers/v1/oauth_provider_token.py schemas/oauth_client.py services/jwt_bearer_grant.py services/oauth_client_authority.py; do
+            cp "apps/api/app/$f" "/tmp/hotfix/expected/app/$f"
+          done
+          cp "$HOTFIX_DIR/oauth_clients.py.shipped" /tmp/hotfix/expected/app/routers/v1/oauth_clients.py
+          cp "$HOTFIX_DIR/oauth_provider_shared.py.shipped" /tmp/hotfix/expected/app/routers/v1/oauth_provider_shared.py
+          cp "$HOTFIX_DIR/oauth_client_service.py.shipped" /tmp/hotfix/expected/app/services/oauth_client_service.py
+          cp apps/api/alembic/versions/023_oauth_client_jwt_bearer.py /tmp/hotfix/expected/versions/
+          diff -r -x __pycache__ /tmp/hotfix/expected/app /tmp/hotfix/new/app
+          diff -r -x __pycache__ /tmp/hotfix/expected/versions /tmp/hotfix/new/versions
+          echo "The image is the base plus exactly the sixteen files; migrations are the base's plus 023."
+
+      # Importing app.main imports the whole application, so this also proves
+      # both images import cleanly. Nothing listens on the database URL, and
+      # the token probes replace the database and Redis with sentinels.
+      - name: Discovery gains exactly the grant; routes gain exactly the admin routes; a garbage assertion is refused untouched
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          run_py() {
+            docker run --rm -i --network none --read-only --tmpfs /tmp:rw,nosuid,nodev \
+              --entrypoint python \
+              -e ENVIRONMENT=test -e PYTHONDONTWRITEBYTECODE=1 \
+              -e DATABASE_URL='postgresql+asyncpg://verify:verify@127.0.0.1:5432/verify' \
+              -e REDIS_URL='redis://127.0.0.1:6379/0' \
+              -e SECRET_KEY=hotfix-verification-only \
+              -e JWT_SECRET_KEY=hotfix-verification-only \
+              -e CORS_ORIGINS=http://localhost:3000 \
+              -e JANUA_CUSTOM_DOMAIN=auth.madfam.io \
+              "$@"
+          }
+          new="${TARGET}@${DIGEST}"
+          run_py "$BASE_IMAGE" - < "$HOTFIX_DIR/check_jwt_bearer.py" > /tmp/hotfix/base-check.txt
+          run_py "$new" - < "$HOTFIX_DIR/check_jwt_bearer.py" > /tmp/hotfix/new-check.txt
+          python3 "$HOTFIX_DIR/check_jwt_bearer.py" --compare /tmp/hotfix/base-check.txt /tmp/hotfix/new-check.txt
+
+      - name: Set up Python for the grant's unit tests
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: apps/api/requirements*.txt
+
+      # janua#902's own tests (every refusal, the missing table, rotation, rate
+      # limit, Redis down), run on the IMAGE's application code: production's
+      # tree with this row's files, not main's.
+      - name: The grant's unit tests pass on the image's application code
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libxmlsec1-dev pkg-config
+          python -m pip install --upgrade pip
+          pip install --require-hashes -r apps/api/requirements.txt
+          pip install -r apps/api/requirements-test.txt
+          rm -rf /tmp/hotfix/api
+          cp -a apps/api /tmp/hotfix/api
+          rm -rf /tmp/hotfix/api/app
+          cp -a /tmp/hotfix/new/app /tmp/hotfix/api/app
+          cd /tmp/hotfix/api
+          JWT_SECRET_KEY=test-secret-key JANUA_ENV=test python -m pytest -q -p no:cacheprovider --no-cov \
+            tests/unit/routers/test_oauth_jwt_bearer_grant.py tests/unit/core/test_reserved_oauth_grants.py
+
+      # Same retry as docker-publish.yml: a lost signature once cost a deploy.
+      - name: Sign image with cosign
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          IMAGE_REF="${TARGET}@${DIGEST}"
+          for attempt in 1 2 3; do
+            if cosign sign --yes "${IMAGE_REF}"; then
+              echo "Signed ${IMAGE_REF}"
+              exit 0
+            fi
+            wait=$((attempt * 15))
+            echo "::warning::cosign sign failed for ${IMAGE_REF}; retrying in ${wait}s..."
+            sleep "$wait"
+          done
+          echo "::error::cosign sign failed 3 times for ${IMAGE_REF}."
+          exit 1
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          {
+            echo "## RFC 7523 jwt-bearer grant: hotfix image (row 19)"
+            echo ""
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Tag: \`${TARGET}:hotfix-jwt-bearer-${GITHUB_SHA}\`"
+            echo "- Base: \`${BASE_IMAGE}\` (production, row 18)"
+            echo "- Delta: janua#${SOURCE_PR}'s sixteen files (\`${HOTFIX_DIR}/files.sha256\`), migration 023 as a file only"
+            echo "- Reason: ${REASON}"
+            echo ""
+            echo "Nothing was pinned and no migration was applied. Production changes only through the reviewed PR that sets this digest as the production janua-api pin; the schema change is docs/ops/sql/023_oauth_client_jwt_bearer.sql, applied by hand."
+          } >> "$GITHUB_STEP_SUMMARY"

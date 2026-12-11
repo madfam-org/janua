@@ -1,0 +1,41 @@
+@@ -15,6 +15,7 @@ from sqlalchemy import select
+ from sqlalchemy.ext.asyncio import AsyncSession
+ 
+ from app.config import settings
++from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
+ from app.database import get_db
+ from app.dependencies import get_current_user, require_admin, verify_internal_api_key
+ from app.models import AuditLog, OAuthClient, User
+@@ -36,7 +37,7 @@ from app.services.oauth_client_authority import (
+     authorize_reserved_client_management,
+     client_registered_by_platform_admin,
+ )
+-from app.services.oauth_client_service import OAuthClientService
++from app.services.oauth_client_service import OAuthClientService, refuse_secret_for_jwt_bearer
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -129,6 +130,15 @@ async def register_oauth_client(
+ 
+     **Auth**: X-Internal-API-Key header (shared secret from K8s).
+     """
++    if JWT_BEARER_GRANT in (data.grant_types or []):
++        # The internal key is shared by many services; a client whose tokens
++        # are taken for an account is registered by a signed-in platform admin
++        # only (POST /oauth/clients).
++        raise HTTPException(
++            status_code=400,
++            detail="jwt-bearer clients cannot be registered with the internal API key",
++        )
++
+     if data.client_key and data.audience and data.client_key != data.audience:
+         raise HTTPException(
+             status_code=400,
+@@ -632,6 +642,7 @@ async def rotate_oauth_client_secret(
+     if not client:
+         raise HTTPException(status_code=404, detail="OAuth client not found")
+     authorize_reserved_client_management(current_user, client)
++    refuse_secret_for_jwt_bearer(client)
+ 
+     # Perform rotation with credential rotation service
+     rotation_service = CredentialRotationService(db)
