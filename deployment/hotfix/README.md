@@ -46,6 +46,10 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 16 | [`janua-api-expires-in`](janua-api-expires-in/README.md) | #860 | `2dc62eeb` | `routers/v1/oauth_provider_grants.py` | `sha256:a5671007…` | pin PR of 2026-11-24 |
 | 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | `sha256:eeef7c28…` | pin PR of 2026-12-06 |
 | 18 | [`janua-api-depot-membership`](janua-api-depot-membership/README.md) | #898 | `cc55b8dc` | `routers/v1/oauth_provider_data_api.py`, two registration lines in `routers/v1/oauth_provider.py` | `sha256:81187bcc…` | pin PR of 2026-12-09 |
+| 19 | [`janua-api-jwt-bearer`](janua-api-jwt-bearer/README.md) | #902 (owner approval 2026-12-10; not in production yet); #883's additive `require_human_platform_admin` it imports | #902's merge (content: the folder's `files.sha256`); `a095134c` | `core/reserved_oauth_grants.py`, `models/oauth_client_jwt_bearer.py`, `routers/v1/oauth_client_jwt_bearer.py`, `routers/v1/oauth_provider_jwt_bearer.py`, `services/jwt_bearer_grant.py`, `core/oauth_metadata.py`, `core/redis_circuit_breaker.py`, `main_routers.py`, `routers/v1/oauth_provider_token.py`, `schemas/oauth_client.py`, `services/oauth_client_authority.py`, `dependencies.py`; `routers/v1/oauth_clients.py`, `routers/v1/oauth_provider_shared.py` and `services/oauth_client_service.py` from the folder's `.shipped` copies (production's copy plus only #902's hunks); `alembic/versions/023_oauth_client_jwt_bearer.py` (file only) | not built | not pinned |
+
+Row 19 is approved (owner, 2026-12-10) and not yet built: until it is built and pinned,
+production runs row 18 and does not serve the jwt-bearer grant.
 
 A later row overrides an earlier one for the same path (row 1, then row 6,
 then row 10, then row 14's whole-tree lay, then row 17, for
@@ -53,7 +57,8 @@ then row 10, then row 14's whole-tree lay, then row 17, for
 `services/org_claims_service.py`; row 6, then row 11, then row 13, for
 `routers/v1/auth.py` and `auth/hosted_locale.py`; row 3, then row 13, for
 `auth/tenant_login_context.py`; row 11, then row 12, for
-`routers/v1/oauth_provider.py`; row 14 lays the whole of `apps/api/app` at
+`routers/v1/oauth_provider.py`; row 14, then row 15, then row 19 once pinned, for
+`routers/v1/oauth_provider_shared.py`; row 14 lays the whole of `apps/api/app` at
 its source over row 13, so every file it does not keep at production's copy is
 the source's). The exact replay, in this order, is the step
 "Base image is BASE_SOURCE plus the earlier hotfix files" of
@@ -64,10 +69,13 @@ hotfix copies that step and adds its own row.
 [`janua-api-762`](janua-api-762/README.md) was never pinned on its own (no
 production pin between the base and row 1): its one file (`core/oauth_metadata.py`) shipped inside row 1.
 
-**Database.** Migrations are not shipped by these images (promote runs no
-alembic). Production records `022_user_primary_organization`, applied by hand
+**Database.** Migrations are not run by these images (promote runs no
+alembic; rows 9 and 19 carry their migration as a file only). Production records `022_user_primary_organization`, applied by hand
 on 2026-11-16 (janua#825,
 [`apps/api/alembic/PROD_ALEMBIC_STATE.json`](../../apps/api/alembic/PROD_ALEMBIC_STATE.json)).
+Row 19 needs `023_oauth_client_jwt_bearer`, applied by hand with
+[`docs/ops/sql/023_oauth_client_jwt_bearer.sql`](../../docs/ops/sql/023_oauth_client_jwt_bearer.sql)
+(either order is safe; its README recommends the SQL first).
 
 **Not in production.** Everything merged to `main` that no pinned row above
 lists, including janua#792's
