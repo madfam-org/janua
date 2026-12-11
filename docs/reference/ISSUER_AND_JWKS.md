@@ -142,6 +142,7 @@ SAML sign-in access tokens (`routers/v1/sso.py`) carry a `kid` and no
 | OIDC ID token | the OAuth `client_id` | `routers/v1/oauth_provider.py::_generate_id_token` |
 | OAuth user access and refresh tokens (authorization code, refresh) | the client's `audience`, else `JWT_AUDIENCE` | `routers/v1/oauth_provider.py` |
 | `client_credentials` token | the client's `audience`, else `JWT_AUDIENCE` | `routers/v1/oauth_provider.py::_handle_client_credentials_grant`; see [service-tokens.md](../service-tokens.md) |
+| `jwt-bearer` token (`token_use: jwt_bearer`, a technical account, 900 s) | the client's `audience`, never `JWT_AUDIENCE` | `routers/v1/oauth_provider_jwt_bearer.py`; see [jwt-bearer-grant.md](../jwt-bearer-grant.md) |
 | First-party session access token | `JWT_AUDIENCE`, or for a magic-link session the audience of its redirect target | `services/auth_service.py::AuthService.create_access_token` |
 | First-party session refresh token | `JWT_AUDIENCE` | `services/auth_service.py::AuthService.create_refresh_token` |
 | Guest token | `janua-guest` | `routers/v1/guest.py`, `core/reserved_oauth_boundaries.py::GUEST_AUDIENCE` |

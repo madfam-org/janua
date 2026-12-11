@@ -11,9 +11,11 @@ from datetime import datetime
 from typing import List, Optional, Tuple
 
 import bcrypt
+from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
 from app.models import AuditLog, OAuthClient, OrganizationMember, User
 from app.schemas.oauth_client import OAuthClientCreate, OAuthClientUpdate
 from app.services.oauth_client_authority import (
@@ -23,6 +25,15 @@ from app.services.oauth_client_authority import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def refuse_secret_for_jwt_bearer(client: OAuthClient) -> None:
+    """A jwt-bearer client has no secret to rotate: its credential is its key."""
+    if JWT_BEARER_GRANT in (client.grant_types or []):
+        raise HTTPException(
+            status_code=400,
+            detail="A jwt-bearer client has no secret; manage its keys at /jwt-bearer",
+        )
 
 
 class OAuthClientService:
@@ -111,6 +122,12 @@ class OAuthClientService:
                 (see ``services/oauth_client_authority.py``). Nothing is written.
         """
         await self.authorize_create(data, created_by, organization_id)
+        jwt_bearer = JWT_BEARER_GRANT in (data.grant_types or [])
+        if jwt_bearer and organization_id is None:
+            # Its tokens speak for one account in ONE organization.
+            raise HTTPException(
+                status_code=400, detail="A jwt-bearer client requires an organization_id"
+            )
 
         # Generate credentials — honor pinned client_id when provided
         if data.client_id:
@@ -162,7 +179,9 @@ class OAuthClientService:
 
         # The existing schema requires a hash and prefix for every client.
         # Public clients use PKCE and must never receive the matching plaintext.
-        return client, plain_secret if client.is_confidential else None
+        # A jwt-bearer client authenticates with its registered key only: the
+        # plaintext of its placeholder secret is discarded here, unseen.
+        return client, plain_secret if client.is_confidential and not jwt_bearer else None
 
     async def get_client(
         self,
@@ -319,6 +338,15 @@ class OAuthClientService:
         # Update fields
         update_data = data.model_dump(exclude_unset=True)
         await authorize_client_update(self.db, user, client, update_data)
+        if "grant_types" in update_data and (
+            JWT_BEARER_GRANT in (update_data["grant_types"] or [])
+        ) != (JWT_BEARER_GRANT in (client.grant_types or [])):
+            # A secret-holding client never becomes a key-holding one, nor the
+            # reverse: register a new client instead.
+            raise HTTPException(
+                status_code=400,
+                detail="A client cannot be converted to or from the jwt-bearer grant",
+            )
         for field, value in update_data.items():
             if hasattr(client, field):
                 setattr(client, field, value)
@@ -399,6 +427,7 @@ class OAuthClientService:
         if not client:
             return None
         authorize_reserved_client_management(user, client)
+        refuse_secret_for_jwt_bearer(client)
 
         # Generate new secret
         plain_secret, hashed_secret, secret_prefix = self.generate_client_secret()

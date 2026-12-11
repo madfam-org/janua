@@ -195,6 +195,11 @@ def include_routers(app) -> None:
     app.include_router(auth_v1.router, prefix="/api/v1")
     app.include_router(oauth_v1.router, prefix="/api/v1")
     app.include_router(oauth_clients_v1.router, prefix="/api/v1")
+    # jwt-bearer (RFC 7523) keys and principal of an admin-registered client.
+    # Imported here, not above: the module registers its table on Base.metadata.
+    from app.routers.v1 import oauth_client_jwt_bearer as oauth_client_jwt_bearer_v1
+
+    app.include_router(oauth_client_jwt_bearer_v1.router, prefix="/api/v1")
     app.include_router(oauth_provider_v1.router, prefix="/api/v1")
     app.include_router(oauth_provider_v1.logout_router)
     # P3.2 — on-behalf OAuth linking for Enclii self-serve signup.

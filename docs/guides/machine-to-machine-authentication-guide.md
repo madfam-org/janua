@@ -10,6 +10,11 @@ RouteCraft→Dhanam `billing:events`) and resource-server verification recipes
 (JWKS), see [docs/service-tokens.md](../service-tokens.md) and
 [docs/reference/ISSUER_AND_JWKS.md](../reference/ISSUER_AND_JWKS.md).
 
+When the resource server refuses machine tokens and accepts only a signed-in
+account, the automated caller uses the RFC 7523 jwt-bearer grant instead (one
+machine key, one technical account, platform-admin registration only):
+[docs/jwt-bearer-grant.md](../jwt-bearer-grant.md).
+
 ## Recommended identity
 
 Create one Janua OAuth client per operational capability. For ecosystem-wide

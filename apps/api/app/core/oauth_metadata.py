@@ -18,6 +18,7 @@ from typing import Any
 
 from app.config import settings
 from app.core.protected_resources import all_resource_scopes
+from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
 
 
 def oauth_issuer() -> str:
@@ -80,7 +81,16 @@ def authorization_server_metadata() -> dict[str, Any]:
         # served.
         "response_types_supported": ["code"],
         "response_modes_supported": ["query"],
-        "grant_types_supported": ["authorization_code", "refresh_token", "client_credentials"],
+        # jwt-bearer (RFC 7523 §2.1): only for clients a platform admin
+        # registered with a public key and one technical account; the
+        # assertion's ES256 signature is the client's credential, so it adds no
+        # token_endpoint_auth_method. See docs/jwt-bearer-grant.md.
+        "grant_types_supported": [
+            "authorization_code",
+            "refresh_token",
+            "client_credentials",
+            JWT_BEARER_GRANT,
+        ],
         "subject_types_supported": ["public"],
         "id_token_signing_alg_values_supported": ["RS256"],
         "scopes_supported": scopes,

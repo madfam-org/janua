@@ -23,6 +23,7 @@ Complete documentation for the Janua self-hosted authentication platform.
 - **[Machine-to-Machine Auth](guides/machine-to-machine-authentication-guide.md)** - Service-account OAuth clients for automated ecosystem runs
 - **[Issuer, JWKS and audience](reference/ISSUER_AND_JWKS.md)** - How to verify any Janua token: issuer selection, JWKS key selection (with and without `kid`), the `type` check, `aud` per token type
 - **[Service Tokens](service-tokens.md)** - Decision record and integration contract for `client_credentials` service clients (token issuance, token shape, JWKS verification)
+- **[jwt-bearer grant](jwt-bearer-grant.md)** - RFC 7523: one machine key, one technical account, a short person-shaped token with no `auth_time`; platform-admin registration, public keys only, threat model
 - **[Claims de organización y service principals](architecture/CLAIMS_DE_ORGANIZACION_Y_SERVICE_PRINCIPALS.md)** - Organization, role and tier claims on session and OIDC tokens (Spanish)
 - **[MFA Guide](guides/mfa-2fa-implementation-guide.md)** - Multi-factor authentication
 - **[Compliance Features](guides/COMPLIANCE_FEATURES_GUIDE.md)** - GDPR, SOC2, compliance
