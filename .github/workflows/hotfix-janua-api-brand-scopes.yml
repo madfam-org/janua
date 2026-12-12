@@ -1,0 +1,219 @@
+# Builds the owner-exception hotfix image of row 20: the image production runs
+# (row 19) plus janua#908, which reserves Dhanam's brand directory scopes
+# dhanam-brands:read and dhanam-brands:propose (RFC 0083; owner ruling LG-13).
+# One layer:
+# apps/api/app/core/reserved_oauth_boundaries.py at SOURCE. See
+# deployment/hotfix/janua-api-brand-scopes/README.md.
+name: Hotfix image (reserve the Dhanam brand directory scopes dhanam-brands:read and :propose)
+
+on:
+  workflow_dispatch:
+    inputs:
+      reason:
+        description: "Why build it now (shown in the run summary; required)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # cosign keyless signing via OIDC
+
+concurrency:
+  group: hotfix-janua-api-brand-scopes
+  cancel-in-progress: false
+
+env:
+  # The digest production runs (row 19, the RFC 7523 jwt-bearer hotfix of janua#902).
+  BASE_IMAGE: ghcr.io/madfam-org/janua-api@sha256:7273f462f035b8aaa0010d414e813fb969dee742af46fa97203614a1d0d96a8f
+  # The workflow that built and signed BASE_IMAGE.
+  BASE_SIGNER: https://github.com/madfam-org/janua/.github/workflows/hotfix-janua-api-jwt-bearer.yml@refs/heads/main
+  # Production's copy of this module (row 20's source; rows 18 and 19 did not touch it).
+  PREVIOUS: cd7c54fa927214d441bc069b2fb21b11ad135735
+  # janua#908's merge commit; the module on main must still be exactly this.
+  SOURCE: 070ea4868a7960e42a775be0ea43bb022b4e229b
+  MODULE: core/reserved_oauth_boundaries.py
+  HOTFIX_DIR: deployment/hotfix/janua-api-brand-scopes
+  DOCKERFILE: deployment/hotfix/janua-api-brand-scopes/Dockerfile
+  TARGET: ghcr.io/madfam-org/janua-api
+
+jobs:
+  build:
+    name: Build, verify and sign
+    runs-on: ${{ vars.ARC_BOOTSTRAP_COMPLETE == 'true' && 'madfam-runners-blue' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - name: Refuse anything but main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Build the hotfix from main only, where the Dockerfile and the change were reviewed."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # PREVIOUS and SOURCE must be reachable
+
+      - name: Dockerfile is the base plus the one module
+        run: |
+          set -euo pipefail
+          grep -qxF "FROM ${BASE_IMAGE}" "$DOCKERFILE" || { echo "::error::$DOCKERFILE does not start FROM ${BASE_IMAGE}."; exit 1; }
+          instructions=$(grep -vE '^\s*(#|$)' "$DOCKERFILE")
+          expected="FROM ${BASE_IMAGE}
+          COPY --chown=janua:python apps/api/app/${MODULE} /app/app/${MODULE}"
+          expected=$(printf '%s\n' "$expected" | sed 's/^ *//')
+          if [[ "$instructions" != "$expected" ]]; then
+            echo "::error::$DOCKERFILE must hold exactly the FROM and the one COPY:"
+            echo "$instructions"
+            exit 1
+          fi
+
+      - name: The shipped module is SOURCE's, and SOURCE is production's copy plus janua#908
+        run: |
+          set -euo pipefail
+          # Only this file ships, so only it must still be SOURCE's on this main
+          # (other files under apps/api/app have moved on and are not shipped).
+          git diff --quiet "$SOURCE" HEAD -- "apps/api/app/$MODULE" || {
+            echo "::error::apps/api/app/$MODULE on this main differs from SOURCE ($SOURCE); a later merge would ship unreviewed:"
+            git diff --stat "$SOURCE" HEAD -- "apps/api/app/$MODULE"
+            exit 1
+          }
+          git show "$SOURCE:apps/api/app/$MODULE" | cmp - "apps/api/app/$MODULE"
+          # Between production's copy and SOURCE, only janua#908 (SOURCE itself) touched the module,
+          # and SOURCE's parent still had production's copy: the difference is #908's hunks alone.
+          git merge-base --is-ancestor "$PREVIOUS" "$SOURCE"
+          commits=$(git log --format=%H "$PREVIOUS..$SOURCE" -- "apps/api/app/$MODULE")
+          [[ "$commits" == "$SOURCE" ]] || {
+            echo "::error::Between PREVIOUS and SOURCE apps/api/app/$MODULE changed in more than janua#908:"; echo "$commits"; exit 1; }
+          git diff --quiet "$PREVIOUS" "$SOURCE^" -- "apps/api/app/$MODULE"
+          for scope in dhanam-brands:read dhanam-brands:propose; do
+            [[ "$(git show "$PREVIOUS:apps/api/app/$MODULE" | grep -c "\"$scope\"" || true)" -eq 0 ]]
+            [[ "$(grep -c "\"$scope\"" "apps/api/app/$MODULE")" -eq 1 ]]
+          done
+          [[ "$(git diff --numstat "$PREVIOUS" "$SOURCE" -- "apps/api/app/$MODULE" | cut -f1,2)" == "$(printf '13\t1')" ]]
+          echo "The module is SOURCE's; against production's copy it differs by janua#908 alone: 13 lines added, 1 removed."
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+        with:
+          cosign-release: 'v2.2.4'
+
+      # Proves the base is row 19: signed by row 19's workflow on main, and its
+      # copy of the module is production's (PREVIOUS).
+      - name: Base image is row 19
+        run: |
+          set -euo pipefail
+          cosign verify "$BASE_IMAGE" \
+            --certificate-identity "$BASE_SIGNER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
+          docker pull --quiet "$BASE_IMAGE"
+          mkdir -p /tmp/hotfix/base
+          cid=$(docker create "$BASE_IMAGE")
+          docker cp "$cid:/app/app" /tmp/hotfix/base/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/base/versions
+          docker rm "$cid" >/dev/null
+          git show "$PREVIOUS:apps/api/app/$MODULE" | cmp - "/tmp/hotfix/base/app/$MODULE"
+          echo "The base is signed by row 19's workflow and carries PREVIOUS's copy of the module."
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ env.DOCKERFILE }}
+          push: true
+          tags: ${{ env.TARGET }}:hotfix-brand-scopes-${{ github.sha }}
+          provenance: false
+          sbom: false
+
+      - name: Hotfix differs from the base by the one module
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          new="${TARGET}@${DIGEST}"
+          docker pull --quiet "$new"
+          base_layers=$(docker image inspect -f '{{len .RootFS.Layers}}' "$BASE_IMAGE")
+          new_layers=$(docker image inspect -f '{{len .RootFS.Layers}}' "$new")
+          [[ "$new_layers" -eq $((base_layers + 1)) ]] || { echo "::error::Expected exactly one added layer ($base_layers -> $new_layers)."; exit 1; }
+          mkdir -p /tmp/hotfix/new
+          cid=$(docker create "$new")
+          docker cp "$cid:/app/app" /tmp/hotfix/new/app
+          docker cp "$cid:/app/alembic/versions" /tmp/hotfix/new/versions
+          docker rm "$cid" >/dev/null
+          changed=$(diff -rq -x __pycache__ /tmp/hotfix/base/app /tmp/hotfix/new/app | sort || true)
+          [[ "$changed" == "Files /tmp/hotfix/base/app/${MODULE} and /tmp/hotfix/new/app/${MODULE} differ" ]] || {
+            echo "::error::The hotfix must differ from the base by exactly $MODULE:"; echo "$changed"; exit 1; }
+          diff -r -x __pycache__ /tmp/hotfix/base/versions /tmp/hotfix/new/versions
+          cmp "/tmp/hotfix/new/app/$MODULE" "apps/api/app/$MODULE"
+          echo "One file differs from the base: $MODULE, now SOURCE's. Migrations unchanged."
+
+      # Importing app.main imports the whole application, so this also proves
+      # both images import cleanly. Nothing listens on the database URL.
+      - name: Discovery untouched; the registry gains exactly dhanam-brands:read and dhanam-brands:propose
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          run_py() {
+            docker run --rm -i --entrypoint python \
+              -e ENVIRONMENT=test \
+              -e DATABASE_URL='postgresql+asyncpg://verify:verify@127.0.0.1:5432/verify' \
+              -e REDIS_URL='redis://localhost:6379/0' \
+              -e SECRET_KEY=hotfix-verification-only \
+              -e JWT_SECRET_KEY=hotfix-verification-only \
+              -e CORS_ORIGINS=http://localhost:3000 \
+              -e JANUA_CUSTOM_DOMAIN=auth.madfam.io \
+              "$@"
+          }
+          new="${TARGET}@${DIGEST}"
+          run_py "$BASE_IMAGE" - < "$HOTFIX_DIR/check_brand_scopes.py" > /tmp/hotfix/base-check.txt
+          run_py "$new" - < "$HOTFIX_DIR/check_brand_scopes.py" > /tmp/hotfix/new-check.txt
+          # (a) nothing un-reserved, (b) the only gain is the one scope in NAUTA_SCOPES
+          # and the sets built from it, (c) the registration path's answers.
+          python3 "$HOTFIX_DIR/check_brand_scopes.py" --compare /tmp/hotfix/base-check.txt /tmp/hotfix/new-check.txt
+
+      # Same retry as docker-publish.yml: a lost signature once cost a deploy.
+      - name: Sign image with cosign
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          IMAGE_REF="${TARGET}@${DIGEST}"
+          for attempt in 1 2 3; do
+            if cosign sign --yes "${IMAGE_REF}"; then
+              echo "Signed ${IMAGE_REF}"
+              exit 0
+            fi
+            wait=$((attempt * 15))
+            echo "::warning::cosign sign failed for ${IMAGE_REF}; retrying in ${wait}s..."
+            sleep "$wait"
+          done
+          echo "::error::cosign sign failed 3 times for ${IMAGE_REF}."
+          exit 1
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          {
+            echo "## Dhanam brand directory scopes reserved: hotfix image (row 20)"
+            echo ""
+            echo "- Digest: \`${DIGEST}\`"
+            echo "- Tag: \`${TARGET}:hotfix-brand-scopes-${GITHUB_SHA}\`"
+            echo "- Base: \`${BASE_IMAGE}\` (production, row 19)"
+            echo "- Delta: \`apps/api/app/${MODULE}\` at \`${SOURCE}\` (janua#908)"
+            echo "- Reason: ${REASON}"
+            echo ""
+            echo "Nothing was pinned. Production changes only through the reviewed PR that sets this digest as the production janua-api pin."
+          } >> "$GITHUB_STEP_SUMMARY"
