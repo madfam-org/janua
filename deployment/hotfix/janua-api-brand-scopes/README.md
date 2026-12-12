@@ -1,6 +1,6 @@
 # Dhanam brand directory scopes reserved: hotfix image (owner exception)
 
-**Status (2026-12-12): workflow added, image not yet built or pinned.** Owner approval: ruling
+**Status (2026-12-12): built and signed (run 49032243726); pinned by this row's pin PR.** Owner approval: ruling
 LG-13 of 2026-12-12 («Approve row 20»), recorded in internal-devops
 `decisions/2026-12-07-provider-logos-rfc-0083-owner-rulings.md`. The full list of what
 production runs is in [`../README.md`](../README.md).
@@ -65,5 +65,5 @@ reviewed PR that sets this digest as the production `janua-api` pin.
 | Approved by | the owner, ruling LG-13, 2026-12-12 |
 | Change | janua#908 (`070ea486`) |
 | Base | row 19, `sha256:7273f462…` |
-| Build run | (filled in by the pin PR) |
-| Digest | (filled in by the pin PR) |
+| Build run | 49032243726 (the first build, 49030860949, failed only on the proof's sample; janua#910) |
+| Digest | `sha256:c9ebc782ba12779f60a9959287415f3bccb5998d5d54fffc8c002b9b37404964` |
