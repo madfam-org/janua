@@ -53,6 +53,9 @@ def test_script_copy_of_the_registry_has_not_drifted():
         ("tenant", "tenant-api", ["hcm:hr"]),
         ("tenant", None, ["nauta-plinth-alerts:publish"]),
         ("tenant", None, ["nauta-plinth-alerts:publish-all"]),
+        ("tenant", "dhanam-api", ["dhanam-brands:read"]),
+        ("tenant", None, ["dhanam-brands:propose"]),
+        ("tenant", None, ["dhanam-brands:write"]),
         ("creator-census", "janua-connections", ["connections:delegate"]),
     ],
 )

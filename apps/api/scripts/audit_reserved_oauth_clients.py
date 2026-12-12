@@ -105,6 +105,8 @@ RESERVED_SCOPES = frozenset(
         "dhanam-cost-events:write",
         "dhanam:merchant-read",
         "dhanam-bank-ledger:read",
+        "dhanam-brands:read",
+        "dhanam-brands:propose",
         "phynd-crm-engagements:read",
         "phynd-crm-pipeline:read",
         "hcm-benchmarks:read",

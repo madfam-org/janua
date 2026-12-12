@@ -95,6 +95,9 @@ def test_consent_purpose_audiences_and_names_are_reserved_by_construction():
         "dhanam-cost-events:write",
         "dhanam:merchant-read",
         "dhanam-bank-ledger:read",
+        "dhanam-brands:read",
+        "dhanam-brands:propose",
+        " dhanam-brands:read ",
         "phynd-crm-engagements:read",
         " phynd-crm-engagements:read ",
         "phynd-crm-pipeline:read",
@@ -160,6 +163,11 @@ def test_reserved_scopes(scope):
         "selva-cogs:write",
         "nauta-plinth-alerts:publish-all",
         "nauta-plinth-alerts:read",
+        # Brand-directory look-alikes Dhanam does not honour (exact-match scopes).
+        "dhanam:brands:read",
+        "dhanam-brands:write",
+        "dhanam-brands:read-all",
+        "brands:read",
     ],
 )
 def test_ordinary_scopes(scope):

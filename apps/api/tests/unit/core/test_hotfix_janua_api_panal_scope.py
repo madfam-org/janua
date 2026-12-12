@@ -129,10 +129,38 @@ def test_the_change_is_janua_882_and_nothing_else():
     assert numstat[:2] == ["10", "6"]
 
 
-def test_the_working_tree_module_is_still_the_source():
-    """A later edit of the module must come with a new row, not ride this one."""
+def test_a_later_edit_of_the_module_cannot_ride_this_row():
+    """A later edit of the module must come with a new row, not ride this one.
+
+    Row 17 is built and pinned (its record names the digest), so main's module
+    may move on, as janua#826's row did once janua#882 edited it. What must
+    hold: the workflow still refuses to build when main's module is not
+    SOURCE's (a re-run cannot ship the later edit under this record), and main
+    still reserves everything SOURCE reserved.
+    """
+    assert _recorded_digest(HOTFIX), "row 17 must be built before main's module moves on"
+    steps = "\n".join(
+        step.get("run", "") for job in WORKFLOW["jobs"].values() for step in job["steps"]
+    )
+    assert 'git diff --quiet "$SOURCE" HEAD -- "apps/api/app/$MODULE"' in steps
+    assert 'git show "$SOURCE:apps/api/app/$MODULE" | cmp - "apps/api/app/$MODULE"' in steps
+
+    from app.core import reserved_oauth_boundaries as now
+
+    shipped: dict = {}
     source = _git("show", f"{ENV['SOURCE']}:apps/api/app/{MODULE}")
-    assert (ROOT / "apps/api/app" / MODULE).read_text() == source
+    exec(compile(source, "reserved_oauth_boundaries@row17", "exec"), shipped)
+    assert shipped["RESERVED_AUDIENCES"] <= now.RESERVED_AUDIENCES
+    assert shipped["RESERVED_SCOPES"] <= now.RESERVED_SCOPES
+    assert shipped["RESERVED_SCOPE_NAMESPACES"] <= now.RESERVED_SCOPE_NAMESPACES
+    assert set(now.TENANT_BOUND_MACHINE_SCOPES) <= set(shipped["TENANT_BOUND_MACHINE_SCOPES"])
+    for name in (
+        "RESERVED_AUDIENCE_PREFIXES",
+        "RESERVED_SCOPE_SUFFIXES",
+        "FIRST_PARTY_NAME_PREFIXES",
+    ):
+        assert shipped[name] == getattr(now, name), name
+    assert now.is_reserved_scope(SCOPE.strip('"'))
 
 
 def test_workflow_is_manual_from_main_and_signs_last():
