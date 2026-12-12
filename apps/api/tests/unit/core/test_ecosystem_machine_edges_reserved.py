@@ -18,7 +18,8 @@ point that stops that from recurring:
   (``apps/api/symbiosis/settings.py``, open), Pravara's Dhanam cost-event writer
   (pravara-mes#71, declared in enclii#948) and ``ops-agents-selva-cogs``
   (enclii#946) and Tulana's read of Dhanam's COGS MCP (``tulana-dhanam-cogs``,
-  enclii#973), each provisioned only after its reservation deploys) and in
+  enclii#973, to be widened with Dhanam's brand directory scopes for RFC 0083),
+  each provisioned only after its reservation deploys) and in
   ``docs/reference/PROTECTED_RESOURCES_AND_MCP_CLIENTS.md``.
 - ``CONSUMER_MACHINE_SCOPES`` / ``CONSUMER_AUDIENCES``: what the consumers'
   code authorizes machine tokens on, with the file that does it.
@@ -141,7 +142,15 @@ ECOSYSTEM_MACHINE_EDGES: dict[str, tuple[str, tuple[str, ...], bool]] = {
     # Tulana's API reading Dhanam's COGS MCP (tool ``cogs_sku_floors``) for the
     # measured cost per offer on its internal catalogue (tulana#151, dhanam#1002;
     # client declared in enclii#973). Read only, org-bound to madfam-ecosystem.
-    "tulana-dhanam-cogs": ("dhanam-api", ("dhanam-cogs:read",), True),
+    # To be widened with Dhanam's brand directory scopes (RFC 0083, provider
+    # logos: resolve, shared-host list, brand candidates), granted only after
+    # their reservation deploys; Dhanam does not read the token's organization
+    # for them, so the org binding does not narrow them.
+    "tulana-dhanam-cogs": (
+        "dhanam-api",
+        ("dhanam-cogs:read", "dhanam-brands:read", "dhanam-brands:propose"),
+        True,
+    ),
     # RFC 0051 ruling M3 (enclii#946): Selva's fleet and the ops agents, one
     # client per platform MCP, each org-bound to madfam-ecosystem.
     **{
@@ -186,6 +195,16 @@ CONSUMER_MACHINE_SCOPES: dict[str, str] = {
     "dhanam-bank-ledger:read": "dhanam bank-ledger/bank-ledger-reader.strategy.ts",
     "dhanam-cost-events:write": "dhanam cost-events/machine/cost-event-writer.strategy.ts",
     "dhanam:merchant-read": "dhanam spaces/payment-projection.strategy.ts",
+    # Dhanam's brand directory (RFC 0083). Global public data, no grant table:
+    # the scope alone authorizes the call, whatever the token's org_id.
+    "dhanam-brands:read": (
+        "dhanam apps/api/src/modules/brands/machine/brands-reader.strategy.ts "
+        "(POST /v1/brands/resolve, GET /v1/brands/shared-hosts; dhanam#1074)"
+    ),
+    "dhanam-brands:propose": (
+        "dhanam apps/api/src/modules/brands/machine/brands-proposer.strategy.ts "
+        "(POST /v1/brands/candidates; dhanam#1075)"
+    ),
     "hcm-benchmarks:read": "symbiosis-hcm apps/api/compensation/benchmark_views.py",
     "tlacuilo:extract": "tlacuilo tlacuilo/auth.py require_principal (settings.required_role)",
     # RFC 0051 native COGS MCPs: ``POST /mcp`` on each platform's API audience.

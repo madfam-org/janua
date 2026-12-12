@@ -136,7 +136,8 @@ KARAFIEL_SCOPES: frozenset[str] = frozenset(
 #: relay, and the machine strategies under dhanam ``apps/api/src/modules``
 #: (scheduled-payments writer, cost-events writer, merchant payment projection,
 #: bank-ledger reader), which also require
-#: a reviewed per-client grant row in Dhanam. The audience is reserved too; the
+#: a reviewed per-client grant row in Dhanam, and the brand directory's reader
+#: and proposer, which do not (see below). The audience is reserved too; the
 #: scopes are reserved so the registry states the whole edge. The writer scope
 #: is ``dhanam-scheduled-payments:write`` (ONE colon, the only shape client
 #: registration accepts); its never-registrable two-colon predecessor
@@ -152,6 +153,17 @@ DHANAM_SCOPES: frozenset[str] = frozenset(
         # Karafiel's bank mirror: a READ of one business space's bank movements
         # (dhanam bank-ledger/bank-ledger-reader.strategy.ts + BankLedgerReaderGrant).
         "dhanam-bank-ledger:read",
+        # Dhanam's brand directory (RFC 0083, provider logos; dhanam
+        # ``modules/brands/brand-settings.ts``). ``dhanam-brands:read`` opens
+        # ``POST /v1/brands/resolve`` and ``GET /v1/brands/shared-hosts``
+        # (``machine/brands-reader.strategy.ts``); ``dhanam-brands:propose``
+        # opens ``POST /v1/brands/candidates``, which can CREATE directory
+        # entries (``machine/brands-proposer.strategy.ts``). The directory is
+        # global and has no grant table: Dhanam never reads the token's
+        # organization to scope these, so the Janua scope is the whole right
+        # and each is reserved, not tenant-bound.
+        "dhanam-brands:read",
+        "dhanam-brands:propose",
     }
 )
 

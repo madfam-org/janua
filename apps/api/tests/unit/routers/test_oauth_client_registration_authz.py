@@ -402,6 +402,9 @@ MACHINE_EDGE_SCOPES = [
     "dhanam-scheduled-payments:write",
     "dhanam-cost-events:write",
     "dhanam-bank-ledger:read",
+    # Dhanam's brand directory (RFC 0083): global, no grant table.
+    "dhanam-brands:read",
+    "dhanam-brands:propose",
     "hcm-benchmarks:read",
     # RFC 0051 native COGS MCP reads and Nauta's read and publish scopes.
     "dhanam-cogs:read",
