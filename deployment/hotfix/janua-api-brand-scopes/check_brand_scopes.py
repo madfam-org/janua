@@ -92,7 +92,6 @@ SAMPLE_SCOPES = [
     "dhanam-brands:write",
     "dhanam-brands:read-all",
     "dhanam.brands:read",
-    " dhanam-brands:read ",
 ]
 SAMPLE_AUDIENCES = [
     "janua-email",
