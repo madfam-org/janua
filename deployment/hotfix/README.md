@@ -11,9 +11,10 @@ and the exception record (who approved it, the build run, the digest it
 replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
-**Current production pin** (`k8s/overlays/production/kustomization.yaml`,
-`janua-api`): `sha256:7273f462f035b8aaa0010d414e813fb969dee742af46fa97203614a1d0d96a8f`,
-the RFC 7523 jwt-bearer grant (row 19), pinned 2026-12-11. Before it: `sha256:81187bcc…` (row 18).
+**Current production pin** for `janua-api` in the production overlay
+is `ghcr.io/madfam-org/janua-release@sha256:616a4f23cf282437b6061020de228104fa2f50d451989898daf24c6e3636052e`
+([private release 01](janua-api-private-01/README.md), based on row 19).
+Row 20 remains outside this release. Rebuild any successor on the current pin.
 
 ## The chain, oldest first
 
@@ -47,6 +48,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 17 | [`janua-api-panal-scope`](janua-api-panal-scope/README.md) | #882 | `cd7c54fa` | `core/reserved_oauth_boundaries.py` | `sha256:eeef7c28…` | pin PR of 2026-12-06 |
 | 18 | [`janua-api-depot-membership`](janua-api-depot-membership/README.md) | #898 | `cc55b8dc` | `routers/v1/oauth_provider_data_api.py`, two registration lines in `routers/v1/oauth_provider.py` | `sha256:81187bcc…` | pin PR of 2026-12-09 |
 | 19 | [`janua-api-jwt-bearer`](janua-api-jwt-bearer/README.md) | #902 (owner approval 2026-12-10); #883's additive `require_human_platform_admin` it imports | #902's merge (content: the folder's `files.sha256`); `a095134c` | `core/reserved_oauth_grants.py`, `models/oauth_client_jwt_bearer.py`, `routers/v1/oauth_client_jwt_bearer.py`, `routers/v1/oauth_provider_jwt_bearer.py`, `services/jwt_bearer_grant.py`, `core/oauth_metadata.py`, `core/redis_circuit_breaker.py`, `main_routers.py`, `routers/v1/oauth_provider_token.py`, `schemas/oauth_client.py`, `services/oauth_client_authority.py`, `dependencies.py`; `routers/v1/oauth_clients.py`, `routers/v1/oauth_provider_shared.py` and `services/oauth_client_service.py` from the folder's `.shipped` copies (production's copy plus only #902's hunks); `alembic/versions/023_oauth_client_jwt_bearer.py` (file only) | `sha256:7273f462…` | pin PR of 2026-12-11 |
+| 19a | [Private release 01](janua-api-private-01/README.md) | API maintenance | Private | One file | `sha256:616a4f23…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | not yet built | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
