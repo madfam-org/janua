@@ -4,6 +4,7 @@ Shared dependencies for FastAPI routes and services
 Ensures proper module structure for Railway deployment and dependency injection
 """
 
+import hmac
 from typing import Optional
 from uuid import UUID
 
@@ -161,12 +162,20 @@ async def get_sso_service(db: AsyncSession = Depends(get_db)):
 async def verify_internal_api_key(
     x_internal_api_key: str = Header(..., alias="X-Internal-API-Key"),
 ) -> bool:
-    """Verify internal API key for service-to-service communication."""
+    """Verify internal API key for service-to-service communication.
+
+    The comparison is constant-time (``hmac.compare_digest`` on bytes), so the
+    time a wrong key takes to reject says nothing about how much of it matched.
+    The magic-link rate limiter already compares this key the same way
+    (``app/auth/magic_link_limits.py``).
+    """
     if not settings.INTERNAL_API_KEY:
         raise HTTPException(
             status_code=503, detail="Internal API not configured"
         )
-    if x_internal_api_key != settings.INTERNAL_API_KEY:
+    if not hmac.compare_digest(
+        x_internal_api_key.encode(), settings.INTERNAL_API_KEY.encode()
+    ):
         raise HTTPException(status_code=401, detail="Invalid API key")
     return True
 
