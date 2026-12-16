@@ -1,8 +1,10 @@
 # Dhanam brand directory scopes reserved: hotfix image (owner exception)
 
-**Status (2026-12-15): superseded; this image will never be built or pinned.** Its base, row 19,
-is no longer production's image, so building on it would drop changes production already
-runs. This folder's build workflow has been removed. The rest of this page records the change as
+**Status (2026-12-16): superseded; shipped in private release 02 (row 19b).** This image
+was never built or pinned: its base, row 19, is no longer production's image, so building on
+it would have dropped changes production already runs. janua#908's change reached production
+in private release 02, built on production's image. This folder's build workflow has been
+removed. The rest of this page records the change as
 approved; the proof script stays as the reference check for it.
 
 Owner approval: ruling
