@@ -15,8 +15,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.reserved_oauth_boundaries import reserved_fields
-from app.core.reserved_oauth_grants import JWT_BEARER_GRANT, reserved_grant_fields
+from app.core.reserved_oauth_boundaries import client_is_reserved, reserved_fields
+from app.core.reserved_oauth_grants import (
+    JWT_BEARER_GRANT,
+    client_grants_reserved,
+    reserved_grant_fields,
+)
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin, verify_internal_api_key
 from app.models import AuditLog, OAuthClient, User
@@ -112,10 +116,12 @@ def _record_internal_registration_audit(
 # secret, a reserved scope or grant, an organization binding) is a platform
 # admin's act, through POST /oauth/clients and its update route.
 KEY_REGISTRATION_NEEDS_ADMIN = (
-    "This change requires a signed-in platform admin (POST /oauth/clients or its "
-    "update route); the internal key may only re-register a client with its "
-    "current security values. Fields: "
+    "This change requires a signed-in platform admin: POST /oauth/clients or its "
+    "update route, or a new client registered by an admin for a confidentiality "
+    "or organization change. The internal key may only re-register a client with "
+    "its current security values. Fields: "
 )
+CLIENT_CREDENTIALS_GRANT = "client_credentials"
 
 
 def _as_set(values) -> set:
@@ -126,7 +132,11 @@ def _key_converge_admin_fields(existing: OAuthClient, data: OAuthClientCreate) -
     """Security fields a key converge would change; empty when it may proceed.
 
     Computed exactly as the converge below would write them, so a caller that
-    re-submits its own manifest unchanged is never refused.
+    re-submits its own manifest unchanged is never refused. On a client that
+    already holds a reserved value, the scope and grant sets are fixed for the
+    key; on every client, the key may not add ``client_credentials``. The key
+    may still reconcile description and links and drop scopes or grants: none
+    of those widens what the client is trusted for.
     """
     fields: list[str] = []
     if _as_set(existing.redirect_uris) != _as_set(data.redirect_uris):
@@ -137,13 +147,20 @@ def _key_converge_admin_fields(existing: OAuthClient, data: OAuthClientCreate) -
         existing.is_confidential
     ):
         fields.append("is_confidential")
+    reserved_client = client_is_reserved(existing) or client_grants_reserved(existing)
     new_scopes = data.allowed_scopes or ["openid", "profile", "email"]
     added_scopes = _as_set(new_scopes) - _as_set(existing.allowed_scopes)
-    if reserved_fields(scopes=sorted(added_scopes)):
+    scopes_changed = _as_set(new_scopes) != _as_set(existing.allowed_scopes)
+    if reserved_fields(scopes=sorted(added_scopes)) or (reserved_client and scopes_changed):
         fields.append("allowed_scopes")
     new_grants = data.grant_types or ["authorization_code", "refresh_token"]
     added_grants = _as_set(new_grants) - _as_set(existing.grant_types)
-    if reserved_grant_fields(sorted(added_grants)):
+    grants_changed = _as_set(new_grants) != _as_set(existing.grant_types)
+    if (
+        reserved_grant_fields(sorted(added_grants))
+        or CLIENT_CREDENTIALS_GRANT in added_grants
+        or (reserved_client and grants_changed)
+    ):
         fields.append("grant_types")
     return fields
 
@@ -157,6 +174,10 @@ def _key_create_admin_fields(data: OAuthClientCreate) -> list[str]:
     ) + reserved_grant_fields(list(data.grant_types or []))
     if data.organization_id:
         fields.append("organization_id")
+    if data.client_id:
+        # Pinning an id is an operator act: a freed id may still be named in
+        # other services' allowlists.
+        fields.append("client_id")
     return fields
 
 
@@ -198,9 +219,12 @@ async def register_oauth_client(
     reconcile; adding ordinary scopes still converges). Changing an existing
     client's redirect URIs, audience or confidentiality, adding a reserved scope
     or grant, and creating a client with a reserved name, audience, scope or
-    grant or bound to an organization, answer 403 naming the fields: a signed-in
-    platform admin does those through ``POST /oauth/clients`` and its update
-    route.
+    grant, bound to an organization or with a pinned ``client_id``, answer 403
+    naming the fields. On a client that already holds a reserved value the key
+    may not change its scopes or grants, and on any client it may not add
+    ``client_credentials``. A signed-in platform admin does those through
+    ``POST /oauth/clients`` and its update route; a confidentiality or
+    organization change means a new client registered by an admin.
 
     **Auth**: X-Internal-API-Key header (shared secret from K8s).
     """
@@ -276,7 +300,8 @@ async def register_oauth_client(
             )
         _refuse_for_key(_key_converge_admin_fields(existing_client, data))
         existing_client.description = data.description
-        existing_client.redirect_uris = data.redirect_uris
+        # redirect_uris: the guard above refuses any change to the set, so the
+        # stored list (and its order, which the first entry depends on) is kept.
         existing_client.allowed_scopes = data.allowed_scopes or [
             "openid",
             "profile",

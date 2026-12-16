@@ -67,9 +67,11 @@ Issuer (production): `https://auth.madfam.io`
 **What the internal key may register.** With `X-Internal-API-Key` alone, `/register` creates an ordinary
 client and re-registers an existing one with its current security values (description and links reconcile;
 ordinary scopes may be added). A reserved name, audience, scope or grant, an organization binding, and any change
-to an existing client's redirect URIs, audience or confidentiality are registered by a signed-in platform admin
-through `POST /api/v1/oauth/clients` and its update route (`enclii` does this when run with an admin session
-instead of the internal key). The internal scope-grant route likewise adds ordinary scopes only.
+to an existing client's redirect URIs, audience or confidentiality, a pinned `client_id` on create, adding
+`client_credentials`, and any scope or grant change on a client that already holds a reserved value, are a signed-in
+platform admin's: `POST /api/v1/oauth/clients` and its update route, or a new client registered by an admin for a
+confidentiality or organization change (`enclii` does this when run with an admin session instead of the internal
+key). The internal scope-grant route likewise adds ordinary scopes only.
 
 
 Provisioned by an operator with `apps/api/scripts/seed_service_clients.py`

@@ -65,6 +65,9 @@ async def oauth_register_client():
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
+        # Tests that need a pinned row seed it as the platform admin would.
+        client.session_factory = session_factory
+        client.admin_id = admin.id
         yield client
 
     app.dependency_overrides.clear()
@@ -182,18 +185,28 @@ async def test_register_is_idempotent_without_secret(oauth_register_client: Asyn
     assert body["client_secret"] is None
 
 
+async def _seed_pinned(client: AsyncClient, payload: dict) -> None:
+    """Create a pinned-id client as a platform admin (pinning is an operator act)."""
+    from app.schemas.oauth_client import OAuthClientCreate
+    from app.services.oauth_client_service import OAuthClientService
+
+    async with client.session_factory() as session:
+        admin = await session.get(User, client.admin_id)
+        await OAuthClientService(session).create_client(
+            data=OAuthClientCreate(**payload), created_by=admin
+        )
+
+
 @pytest.mark.asyncio
-async def test_register_accepts_pinned_client_id(oauth_register_client: AsyncClient):
-    pinned = "jnc_pinnedTestClientId0123456789AB"
+async def test_register_refuses_pinned_client_id_on_create(oauth_register_client: AsyncClient):
     payload = _client_payload("register-pinned-id")
-    payload["client_id"] = pinned
+    payload["client_id"] = "jnc_pinnedTestClientId0123456789AB"
     response = await oauth_register_client.post(
         REGISTER_URL,
         json=payload,
         headers={"X-Internal-API-Key": INTERNAL_KEY},
     )
-    assert response.status_code == 201
-    assert response.json()["client_id"] == pinned
+    assert response.status_code == 403
 
 
 @pytest.mark.asyncio
@@ -201,12 +214,7 @@ async def test_register_pinned_client_id_is_idempotent(oauth_register_client: As
     pinned = "jnc_pinnedIdempotentClient0123456"
     payload = _client_payload("register-pinned-idempotent")
     payload["client_id"] = pinned
-    first = await oauth_register_client.post(
-        REGISTER_URL,
-        json=payload,
-        headers={"X-Internal-API-Key": INTERNAL_KEY},
-    )
-    assert first.status_code == 201
+    await _seed_pinned(oauth_register_client, payload)
 
     second = await oauth_register_client.post(
         REGISTER_URL,
@@ -220,20 +228,12 @@ async def test_register_pinned_client_id_is_idempotent(oauth_register_client: As
 
 @pytest.mark.asyncio
 async def test_register_rejects_client_id_name_mismatch(oauth_register_client: AsyncClient):
-    """Registration is idempotent/convergent for the same stable key, but an
-    existing registration must NOT be silently rebound to a *different* pinned
-    client_id — that is a 409. (Same-id re-registration with field changes is
-    reconciled to 200; covered by the idempotency tests.)"""
+    """An existing registration must NOT be silently rebound to a *different*
+    pinned client_id: that is a 409."""
     payload = _client_payload("register-conflict-a")
     payload["client_id"] = "jnc_conflictClientId0123456789012"
-    first = await oauth_register_client.post(
-        REGISTER_URL,
-        json=payload,
-        headers={"X-Internal-API-Key": INTERNAL_KEY},
-    )
-    assert first.status_code == 201
+    await _seed_pinned(oauth_register_client, payload)
 
-    # Same stable key (audience) + name, but a DIFFERENT pinned client_id.
     payload["client_id"] = "jnc_conflictClientId9876543210987"
     second = await oauth_register_client.post(
         REGISTER_URL,

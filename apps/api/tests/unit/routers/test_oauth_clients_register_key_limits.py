@@ -275,3 +275,86 @@ async def test_scope_grant_refuses_a_reserved_scope(env):
         headers=HEADERS,
     )
     assert ordinary.status_code in (200, 201), ordinary.text
+
+
+# ------------------------------------------------------- review additions
+
+
+@pytest.mark.asyncio
+async def test_reserved_name_cannot_be_created_with_the_key(env):
+    client, _, _ = env
+    refused = await _register(client, _login("madfam-console"))
+    assert refused.status_code == 403, refused.text
+    assert "name" in _message(refused)
+
+
+@pytest.mark.asyncio
+async def test_client_key_alias_counts_as_the_audience(env):
+    client, _, _ = env
+    payload = {**_login("acme-alias"), "audience": None, "client_key": "karafiel-api"}
+    refused = await _register(client, payload)
+    assert refused.status_code == 403, refused.text
+    assert "audience" in _message(refused)
+
+
+@pytest.mark.asyncio
+async def test_pinned_client_id_cannot_be_created_with_the_key(env):
+    client, _, _ = env
+    refused = await _register(
+        client, {**_login("acme-pinned"), "client_id": "jnc_acmePinnedClient0123456789AB"}
+    )
+    assert refused.status_code == 403, refused.text
+    assert "client_id" in _message(refused)
+
+
+@pytest.mark.asyncio
+async def test_key_may_not_add_client_credentials_to_any_client(env):
+    client, session_factory, _ = env
+    assert (await _register(client, _login())).status_code == 201
+    widened = {
+        **_login(),
+        "grant_types": ["authorization_code", "refresh_token", "client_credentials"],
+    }
+    refused = await _register(client, widened)
+    assert refused.status_code == 403, refused.text
+    assert "grant_types" in _message(refused)
+    assert (
+        "client_credentials" not in (await _row(session_factory, "acme-portal-login")).grant_types
+    )
+
+
+@pytest.mark.asyncio
+async def test_scopes_of_a_reserved_client_are_fixed_for_the_key(env):
+    client, session_factory, admin = env
+    payload = {
+        "name": "acme-karafiel-login",
+        "redirect_uris": ["https://acme.test/callback"],
+        "audience": "karafiel-api",
+        "allowed_scopes": ["openid", "profile", "email"],
+        "grant_types": ["authorization_code", "refresh_token"],
+        "is_confidential": True,
+    }
+    async with session_factory() as session:
+        admin_row = await session.get(User, admin.id)
+        await OAuthClientService(session).create_client(
+            data=OAuthClientCreate(**payload), created_by=admin_row
+        )
+    widened = {**payload, "allowed_scopes": ["openid", "profile", "email", "offline_access"]}
+    refused = await _register(client, widened)
+    assert refused.status_code == 403, refused.text
+    assert "allowed_scopes" in _message(refused)
+    assert (await _register(client, payload)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_converge_keeps_the_stored_redirect_order(env):
+    client, session_factory, _ = env
+    first = {
+        **_login(),
+        "redirect_uris": ["https://portal.acme.test/callback", "http://localhost:3000/callback"],
+    }
+    assert (await _register(client, first)).status_code == 201
+    reordered = {**first, "redirect_uris": list(reversed(first["redirect_uris"]))}
+    assert (await _register(client, reordered)).status_code == 200
+    stored = (await _row(session_factory, "acme-portal-login")).redirect_uris
+    assert stored == first["redirect_uris"]
