@@ -1,6 +1,11 @@
 # Dhanam brand directory scopes reserved: hotfix image (owner exception)
 
-**Status (2026-12-12): workflow added, image not yet built or pinned.** Owner approval: ruling
+**Status (2026-12-15): superseded; this image will never be built or pinned.** Its base, row 19,
+is no longer production's image, so building on it would drop changes production already
+runs. This folder's build workflow has been removed. The rest of this page records the change as
+approved; the proof script stays as the reference check for it.
+
+Owner approval: ruling
 LG-13 of 2026-12-12 («Approve row 20»), recorded in internal-devops
 `decisions/2026-12-07-provider-logos-rfc-0083-owner-rulings.md`. The full list of what
 production runs is in [`../README.md`](../README.md).
@@ -65,5 +70,5 @@ reviewed PR that sets this digest as the production `janua-api` pin.
 | Approved by | the owner, ruling LG-13, 2026-12-12 |
 | Change | janua#908 (`070ea486`) |
 | Base | row 19, `sha256:7273f462…` |
-| Build run | (filled in by the pin PR) |
-| Digest | (filled in by the pin PR) |
+| Build run | none (superseded) |
+| Digest | none (superseded) |
