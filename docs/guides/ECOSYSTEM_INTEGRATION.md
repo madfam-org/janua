@@ -580,6 +580,13 @@ The Janua SDKs handle this automatically when configured.
 **Preferred for new consumer services:** `janua provision apply` (`@janua/cli`) or
 `POST /api/v1/oauth/clients/register` from the service's own CI — no Janua repo changes.
 
+**What the internal key may register.** With `X-Internal-API-Key` alone, `/register` creates an ordinary
+client and re-registers an existing one with its current security values (description and links reconcile;
+ordinary scopes may be added). A reserved name, audience, scope or grant, an organization binding, and any change
+to an existing client's redirect URIs, audience or confidentiality are registered by a signed-in platform admin
+through `POST /api/v1/oauth/clients` and its update route (`enclii` does this when run with an admin session
+instead of the internal key). The internal scope-grant route likewise adds ordinary scopes only.
+
 **Legacy operator bootstrap:** the seed script below remains for break-glass and initial
 environment setup only.
 

@@ -282,7 +282,9 @@ async def test_register_allows_machine_client_without_redirects(
         "name": "register-machine-probe",
         "redirect_uris": [],
         "grant_types": ["client_credentials"],
-        "allowed_scopes": ["openid", "yantra4d:quote"],
+        # An ordinary scope: a reserved one (e.g. yantra4d:quote) is a platform
+        # admin's registration (test_oauth_clients_register_key_limits.py).
+        "allowed_scopes": ["openid", "render:quote"],
         "is_confidential": True,
     }
     response = await oauth_register_client.post(

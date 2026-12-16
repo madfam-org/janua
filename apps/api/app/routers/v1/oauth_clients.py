@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.core.reserved_oauth_grants import JWT_BEARER_GRANT
+from app.core.reserved_oauth_boundaries import reserved_fields
+from app.core.reserved_oauth_grants import JWT_BEARER_GRANT, reserved_grant_fields
 from app.database import get_db
 from app.dependencies import get_current_user, require_admin, verify_internal_api_key
 from app.models import AuditLog, OAuthClient, User
@@ -102,6 +103,71 @@ def _record_internal_registration_audit(
     )
 
 
+# What the internal key may do on its own, without a signed-in platform admin.
+#
+# The key is a service credential, not a person: it may create an ordinary
+# client and re-register a client it already knows with the same security
+# values. Anything that changes who a client trusts or what it is trusted for
+# (where its codes go, which audience its tokens name, whether it needs a
+# secret, a reserved scope or grant, an organization binding) is a platform
+# admin's act, through POST /oauth/clients and its update route.
+KEY_REGISTRATION_NEEDS_ADMIN = (
+    "This change requires a signed-in platform admin (POST /oauth/clients or its "
+    "update route); the internal key may only re-register a client with its "
+    "current security values. Fields: "
+)
+
+
+def _as_set(values) -> set:
+    return set(values or [])
+
+
+def _key_converge_admin_fields(existing: OAuthClient, data: OAuthClientCreate) -> list[str]:
+    """Security fields a key converge would change; empty when it may proceed.
+
+    Computed exactly as the converge below would write them, so a caller that
+    re-submits its own manifest unchanged is never refused.
+    """
+    fields: list[str] = []
+    if _as_set(existing.redirect_uris) != _as_set(data.redirect_uris):
+        fields.append("redirect_uris")
+    if (existing.audience or None) != ((data.audience or data.client_key) or None):
+        fields.append("audience")
+    if data.is_confidential is not None and bool(data.is_confidential) != bool(
+        existing.is_confidential
+    ):
+        fields.append("is_confidential")
+    new_scopes = data.allowed_scopes or ["openid", "profile", "email"]
+    added_scopes = _as_set(new_scopes) - _as_set(existing.allowed_scopes)
+    if reserved_fields(scopes=sorted(added_scopes)):
+        fields.append("allowed_scopes")
+    new_grants = data.grant_types or ["authorization_code", "refresh_token"]
+    added_grants = _as_set(new_grants) - _as_set(existing.grant_types)
+    if reserved_grant_fields(sorted(added_grants)):
+        fields.append("grant_types")
+    return fields
+
+
+def _key_create_admin_fields(data: OAuthClientCreate) -> list[str]:
+    """Values a key-created client may not carry; empty when it may proceed."""
+    fields = reserved_fields(
+        name=data.name,
+        audience=data.audience or data.client_key,
+        scopes=data.allowed_scopes,
+    ) + reserved_grant_fields(list(data.grant_types or []))
+    if data.organization_id:
+        fields.append("organization_id")
+    return fields
+
+
+def _refuse_for_key(fields: list[str]) -> None:
+    if fields:
+        raise HTTPException(
+            status_code=403,
+            detail=KEY_REGISTRATION_NEEDS_ADMIN + ", ".join(fields),
+        )
+
+
 @router.post("/register", response_model=OAuthClientDetailResponse)
 async def register_oauth_client(
     data: OAuthClientCreate,
@@ -126,6 +192,15 @@ async def register_oauth_client(
     Several consumer edges legitimately target one audience — `zavlo-cfdi-emitter`
     and `nauta-legal-drafts` both call `karafiel-api` — and per ADR-006 each edge
     gets its own client scoped to exactly what it calls.
+
+    **What the key may do**: create an ordinary client, and re-register a
+    client with its current security values (description and links still
+    reconcile; adding ordinary scopes still converges). Changing an existing
+    client's redirect URIs, audience or confidentiality, adding a reserved scope
+    or grant, and creating a client with a reserved name, audience, scope or
+    grant or bound to an organization, answer 403 naming the fields: a signed-in
+    platform admin does those through ``POST /oauth/clients`` and its update
+    route.
 
     **Auth**: X-Internal-API-Key header (shared secret from K8s).
     """
@@ -199,6 +274,7 @@ async def register_oauth_client(
                 status_code=409,
                 detail="client_id already registered to a different client",
             )
+        _refuse_for_key(_key_converge_admin_fields(existing_client, data))
         existing_client.description = data.description
         existing_client.redirect_uris = data.redirect_uris
         existing_client.allowed_scopes = data.allowed_scopes or [
@@ -226,6 +302,8 @@ async def register_oauth_client(
 
         response.status_code = 200
         return _client_detail_response(existing_client)
+
+    _refuse_for_key(_key_create_admin_fields(data))
 
     # Resolve bootstrap admin user (first admin by creation date)
     admin_result = await db.execute(

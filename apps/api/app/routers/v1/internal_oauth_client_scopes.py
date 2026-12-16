@@ -51,6 +51,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.reserved_oauth_boundaries import reserved_fields
 from app.database import get_db
 from app.dependencies import verify_internal_api_key
 from app.models import AuditLog, OAuthClient
@@ -201,6 +202,17 @@ async def grant_client_scope(
     if body.scope in current:
         response.status_code = status.HTTP_200_OK
         return _response(client, body.scope, changed=False)
+
+    # A reserved scope is a platform admin's grant (the client update route,
+    # signed in), never the internal key's: the key is a service credential.
+    if reserved_fields(scopes=[body.scope]):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "A reserved scope requires a signed-in platform admin; the "
+                "internal key may grant ordinary scopes only"
+            ),
+        )
 
     # Rebound rather than mutated in place: `allowed_scopes` is a JSONB column,
     # and SQLAlchemy does not track in-place mutation of a plain JSON list, so
