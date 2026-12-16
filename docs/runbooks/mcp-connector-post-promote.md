@@ -52,6 +52,10 @@ the client could not be verified means the fetch failed; read the API log for
 The same request with the MAP as resource (`resource=https%3A%2F%2Fmap.creatumundo.mx%2Fapi%2Fmcp`)
 and no browser session answers `302` to `/api/v1/auth/login?…&login_method=magic_link`.
 (This one stores a 20-minute sign-in record in Redis, like any sign-in attempt.)
+With `resource=https%3A%2F%2Ferp.creatumundo.mx%2Fapi%2Fmcp` it answers the same
+`302` with `login_method=magic_link`; with
+`resource=https%3A%2F%2Fapp.nauta.quest%2Fapi%2Fmcp` it answers `302` to the login
+page without `login_method` (the deployment default).
 
 ## 3. Browser security headers and the token endpoint
 

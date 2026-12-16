@@ -203,8 +203,54 @@ MAP_SIM_CREA_TU_MUNDO = ProtectedResource(
     preferred_login_method="magic_link",
 )
 
+#: Nauta's people-facing MCP, one route at ``/api/mcp`` served on two hosts.
+#: Each host is its own resource: a token is minted for exactly one of them and
+#: never authorizes the other, the MAP or the simulator. Read-only; the route
+#: checks workspace membership and role for the token's ``sub`` on every call.
+#: Same clients as the MAP (Claude, Claude Code, ChatGPT; loopback allowed),
+#: declared separately so a change to one resource's clients is its own review.
+NAUTA_PEOPLE_CLIENT_POLICY = ClientPolicy(
+    cimd_hosts=frozenset({"claude.ai", "chatgpt.com"}),
+    cimd_client_ids=frozenset({CLAUDE_HOSTED_CLIENT_ID, CLAUDE_CODE_CLIENT_ID, CHATGPT_CLIENT_ID}),
+    redirect_uris=frozenset({CLAUDE_HOSTED_CALLBACK, CHATGPT_CALLBACK}),
+    allow_loopback_redirects=True,
+)
+NAUTA_SLICE_READ = ResourceScope(
+    name="nauta.slice:read",
+    description="Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura",
+)
+
+#: Crea Tu Mundo's ERP workspace in Nauta, on the client's own host.
+NAUTA_ERP_CREA_TU_MUNDO = ProtectedResource(
+    resource="https://erp.creatumundo.mx/api/mcp",
+    display_name="ERP de Crea Tu Mundo",
+    scopes=(NAUTA_SLICE_READ,),
+    client_policy=NAUTA_PEOPLE_CLIENT_POLICY,
+    access_token_ttl_seconds=15 * 60,
+    # CTM staff sign in by emailed link; most have no Janua password.
+    preferred_login_method="magic_link",
+)
+
+#: Nauta's cockpit host, for advisors reaching the workspaces they belong to.
+NAUTA_COCKPIT = ProtectedResource(
+    resource="https://app.nauta.quest/api/mcp",
+    display_name="Nauta",
+    scopes=(NAUTA_SLICE_READ,),
+    client_policy=NAUTA_PEOPLE_CLIENT_POLICY,
+    access_token_ttl_seconds=15 * 60,
+    # None: the deployment default, which is what the cockpit's own Janua
+    # sign-in uses (it sends no login_method).
+    preferred_login_method=None,
+)
+
 _REGISTRY: dict[str, ProtectedResource] = {
-    resource.resource: resource for resource in (MAP_CREA_TU_MUNDO, MAP_SIM_CREA_TU_MUNDO)
+    resource.resource: resource
+    for resource in (
+        MAP_CREA_TU_MUNDO,
+        MAP_SIM_CREA_TU_MUNDO,
+        NAUTA_ERP_CREA_TU_MUNDO,
+        NAUTA_COCKPIT,
+    )
 }
 
 PROTECTED_RESOURCES: Mapping[str, ProtectedResource] = MappingProxyType(_REGISTRY)

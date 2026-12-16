@@ -6,7 +6,8 @@ parameter. The token's `aud` is that resource's URI, its scopes are the
 resource's own, and it lives at most 15 minutes. This is how the center's
 Director connects the MAP of Crea Tu Mundo to Claude (claude.ai, Desktop,
 mobile), how Claude Code connects to it, and (owner decision 2026-11-12) how
-ChatGPT connects to it.
+ChatGPT connects to it. The same clients connect to Nauta's people-facing MCP
+on its two hosts (see [Nauta's people-facing MCP](#nautas-people-facing-mcp)).
 
 A request **without** `resource`, from a registered (`jnc_…`) client, behaves
 exactly as before. The only change every client sees is the `iss` parameter on
@@ -39,6 +40,29 @@ whose data. Anything not listed is refused with `invalid_target`.
 | exact redirect URIs | `https://claude.ai/api/mcp/auth_callback`; `https://chatgpt.com/connector_platform_oauth_redirect` |
 | loopback redirects | allowed (`127.0.0.1`, `[::1]`, `localhost`, any port) |
 | first login method offered | emailed link (`magic_link`) |
+
+### Nauta's people-facing MCP
+
+Nauta serves one read-only MCP route at `/api/mcp` on two hosts. Each host is
+its own protected resource: a token's `aud` is exactly one of the two URIs, and
+a token minted for one host never authorizes the other host, the MAP or the
+training resource. One request names one resource; naming both is
+`invalid_target`. The route checks the person's workspace membership and role
+for the token's `sub` on every call; the token itself carries no workspace.
+`client_credentials` is refused for both, as for every protected resource.
+
+| Field | ERP de Crea Tu Mundo | Nauta |
+| --- | --- | --- |
+| `resource` (= token `aud`, byte for byte) | `https://erp.creatumundo.mx/api/mcp` | `https://app.nauta.quest/api/mcp` |
+| `display_name` (consent screen) | «ERP de Crea Tu Mundo» | «Nauta» |
+| scope | `nauta.slice:read` «Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura» | the same |
+| access / refresh lifetime | 900 seconds / rotation, 7-day idle and 30-day maximum | the same |
+| clients | the MAP's: the Claude, Claude Code and ChatGPT CIMD client_ids, their exact callbacks, loopback allowed | the same |
+| first login method offered | emailed link (`magic_link`) | the deployment default (`HOSTED_LOGIN_DEFAULT_METHOD`), as the cockpit's own sign-in |
+
+Nauta's machine MCP at `/mcp` is not a protected resource here: it keeps its
+machine tokens, and neither `https://erp.creatumundo.mx/mcp` nor
+`https://app.nauta.quest/mcp` is registered.
 
 ### Isolated Crea Tu Mundo training resource
 
@@ -182,7 +206,9 @@ Janua change. No tenant records were queried to produce these declarations.
      whether loopback redirects are allowed.
    - `access_token_ttl_seconds` at most 900; the module refuses to import
      otherwise (`check_registry`).
-2. Add the entry's expectations to `tests/unit/core/test_protected_resources.py`.
+2. Add the entry's expectations to `tests/unit/core/test_protected_resources.py`
+   (including the exact set of registered resources), and its audience and
+   isolation checks to `tests/unit/routers/test_oauth_protected_resources.py`.
 3. Nothing else to wire: discovery lists the new scopes, and the CSP
    `form-action` directive picks up new callback origins from the registry
    (without it the browser silently blocks the redirect after «Permitir»).

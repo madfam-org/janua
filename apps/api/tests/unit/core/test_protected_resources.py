@@ -21,6 +21,8 @@ from app.core.protected_resources import (
     MAP_CREA_TU_MUNDO,
     MAP_SIM_CREA_TU_MUNDO,
     MAX_ACCESS_TOKEN_TTL_SECONDS,
+    NAUTA_COCKPIT,
+    NAUTA_ERP_CREA_TU_MUNDO,
     OFFLINE_ACCESS_SCOPE,
     PROTECTED_RESOURCES,
     InvalidResourceIndicator,
@@ -35,6 +37,9 @@ from app.core.protected_resources import (
 from app.core.redis_circuit_breaker import ResilientRedisClient
 
 MAP = "https://map.creatumundo.mx/api/mcp"
+SIM = "https://map-sim.creatumundo.mx/api/simulacion/mcp"
+NAUTA_ERP = "https://erp.creatumundo.mx/api/mcp"
+NAUTA_APP = "https://app.nauta.quest/api/mcp"
 
 
 class TestTheMapEntry:
@@ -172,6 +177,82 @@ class TestTheTrainingEntry:
             [],
             False,
         )
+
+
+class TestTheNautaEntries:
+    """Nauta's people-facing MCP: one route, two hosts, each its own resource."""
+
+    def test_the_registry_is_exactly_these_four_resources(self):
+        assert set(PROTECTED_RESOURCES) == {MAP, SIM, NAUTA_ERP, NAUTA_APP}
+
+    @pytest.mark.parametrize(
+        "uri,entry,name",
+        [
+            (NAUTA_ERP, NAUTA_ERP_CREA_TU_MUNDO, "ERP de Crea Tu Mundo"),
+            (NAUTA_APP, NAUTA_COCKPIT, "Nauta"),
+        ],
+    )
+    def test_registered_under_its_exact_uri_with_one_read_scope(self, uri, entry, name):
+        assert PROTECTED_RESOURCES[uri] is entry
+        assert entry.resource == uri
+        assert lookup_resource(uri) is entry
+        assert entry.display_name == name
+        assert [(s.name, s.description) for s in entry.scopes] == [
+            (
+                "nauta.slice:read",
+                "Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura",
+            )
+        ]
+        assert entry.access_token_ttl_seconds == 900
+        assert entry.refresh_token_idle_seconds == 7 * 86400
+        assert entry.refresh_token_max_lifetime_seconds == 30 * 86400
+
+    @pytest.mark.parametrize("entry", [NAUTA_ERP_CREA_TU_MUNDO, NAUTA_COCKPIT])
+    def test_same_clients_as_the_map(self, entry):
+        assert entry.client_policy == MAP_CREA_TU_MUNDO.client_policy
+        policy = entry.client_policy
+        assert policy.cimd_client_ids == frozenset(
+            {
+                "https://claude.ai/oauth/mcp-oauth-client-metadata",
+                "https://claude.ai/oauth/claude-code-client-metadata",
+                "https://chatgpt.com/oauth/client.json",
+            }
+        )
+        assert policy.allow_loopback_redirects is True
+        assert not policy.allows_redirect(CREA_SIM_MCP_CALLBACK)
+
+    def test_login_methods(self):
+        # CTM's people sign in by emailed link; the cockpit keeps the
+        # deployment default, as its own Janua sign-in does.
+        assert NAUTA_ERP_CREA_TU_MUNDO.preferred_login_method == "magic_link"
+        assert NAUTA_COCKPIT.preferred_login_method is None
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "https://erp.creatumundo.mx/mcp",
+            "https://erp.creatumundo.mx/api/mcp/",
+            "https://app.nauta.quest/mcp",
+            "https://app.nauta.quest/api/mcp/",
+            "https://nauta.quest/api/mcp",
+            "https://erp.madfam.io/api/mcp",
+            "https://creatumundo.mx/api/mcp",
+        ],
+    )
+    def test_no_alias_and_no_machine_path(self, value):
+        assert lookup_resource(value) is None
+
+    def test_scopes_do_not_cross_into_the_map_or_the_simulator(self):
+        nauta = NAUTA_ERP_CREA_TU_MUNDO.scope_names
+        assert nauta == NAUTA_COCKPIT.scope_names
+        assert nauta.isdisjoint(MAP_CREA_TU_MUNDO.scope_names)
+        assert nauta.isdisjoint(MAP_SIM_CREA_TU_MUNDO.scope_names)
+        for entry in (NAUTA_ERP_CREA_TU_MUNDO, NAUTA_COCKPIT):
+            assert granted_scopes(
+                entry, ["map.ops:read", "map.cobro:read", "map.sim:read", "map.sim:write"]
+            ) == ([], False)
+        for entry in (MAP_CREA_TU_MUNDO, MAP_SIM_CREA_TU_MUNDO):
+            assert granted_scopes(entry, ["nauta.slice:read"]) == ([], False)
 
 
 class TestRegistryInvariants:
@@ -375,6 +456,7 @@ class TestAuthorizationServerMetadata:
             "map.cobro:read",
             "map.sim:read",
             "map.sim:write",
+            "nauta.slice:read",
             "offline_access",
             "openid",
         } <= set(doc["scopes_supported"])

@@ -21,7 +21,9 @@ documents. Covers:
 - refresh: rotation, reuse detection (the family dies, `invalid_grant`),
   downscoping without upscoping, revocation, RFC 6749 error bodies;
 - a resource token is never a Janua session, and vice versa;
-- the hosted-login resume keeps `resource`.
+- the hosted-login resume keeps `resource`;
+- Nauta's two people-facing hosts: each token names one host exactly and
+  authorizes neither the other host, the MAP nor the simulator.
 """
 
 from __future__ import annotations
@@ -57,6 +59,7 @@ from app.core.protected_resources import (
     MAP_CREA_TU_MUNDO,
     MAP_SIM_CREA_TU_MUNDO,
 )
+from app.core.protected_resources import PROTECTED_RESOURCES as PROTECTED
 from app.core.redis_circuit_breaker import ResilientRedisClient
 from app.models import Base, OAuthClient, User, UserStatus
 from app.routers.v1 import auth_shared, oauth_provider_shared
@@ -111,6 +114,9 @@ REG_TRAINING_SECRET = "jns_test_crea_sim_mcp_secret_placeholder"
 REG_TRAINING_UI = "jnc_test_crea_sim_ui"
 REG_TRAINING_MIXED = "jnc_test_crea_sim_mixed"
 TRAINING_SCOPES = "map.sim:read map.sim:write offline_access"
+NAUTA_ERP = "https://erp.creatumundo.mx/api/mcp"
+NAUTA_APP = "https://app.nauta.quest/api/mcp"
+NAUTA_SCOPES = "nauta.slice:read offline_access"
 
 
 def _hash(secret: str) -> str:
@@ -1585,6 +1591,197 @@ class TestTrainingResource:
             additional_claims={"aud": "crea-sim"},
         )
         assert resource_tokens.verify_access_token(ui, MAP_SIM_CREA_TU_MUNDO) is None
+
+
+class TestNautaPeopleResources:
+    """Nauta's people-facing MCP: the same route on two hosts, each its own
+    resource. A token names exactly one host and authorizes nothing else."""
+
+    async def _code(self, env, resource, **kwargs):
+        kwargs.setdefault("scope", NAUTA_SCOPES)
+        return await get_code(env, resource=resource, **kwargs)
+
+    async def _connect(self, env, resource, *, client_id=CLAUDE, redirect_uri=CLAUDE_CALLBACK):
+        code, verifier, _ = await self._code(
+            env, resource, client_id=client_id, redirect_uri=redirect_uri
+        )
+        response = await exchange(
+            env, code, verifier, client_id=client_id, redirect_uri=redirect_uri, resource=resource
+        )
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    @pytest.mark.parametrize(
+        "resource,client_id,redirect_uri",
+        [
+            (NAUTA_ERP, CLAUDE, CLAUDE_CALLBACK),
+            (NAUTA_APP, CLAUDE, CLAUDE_CALLBACK),
+            (NAUTA_ERP, CLAUDE_CODE, CODE_LOOPBACK),
+            (NAUTA_APP, CLAUDE_CODE, CODE_LOOPBACK),
+        ],
+    )
+    async def test_each_host_gets_a_token_for_its_exact_uri(
+        self, env, resource, client_id, redirect_uri
+    ):
+        body = await self._connect(env, resource, client_id=client_id, redirect_uri=redirect_uri)
+        assert body["expires_in"] == 900
+        assert body["scope"] == "nauta.slice:read offline_access"
+        assert body["refresh_token"] and "id_token" not in body
+
+        header, claims = jwks_claims(body["access_token"], audience=resource)
+        assert header["typ"] == "at+jwt"
+        assert claims["aud"] == resource  # a string, byte for byte the URI
+        assert claims["sub"] == str(env.director.id)
+        assert claims["client_id"] == client_id
+        assert claims["scope"] == "nauta.slice:read"
+        assert claims["exp"] - claims["iat"] == 900
+        assert set(claims) == {"iss", "aud", "sub", "client_id", "scope", "iat", "exp", "jti"}
+        assert resource_tokens.verify_access_token(body["access_token"], PROTECTED[resource])
+
+    async def test_refresh_keeps_the_host(self, env):
+        first = await self._connect(env, NAUTA_ERP)
+        second = await refresh(env, first["refresh_token"], resource=NAUTA_ERP)
+        assert second.status_code == 200, second.text
+        _, claims = jwks_claims(second.json()["access_token"], audience=NAUTA_ERP)
+        assert claims["aud"] == NAUTA_ERP
+
+    async def test_a_token_for_one_never_authorizes_the_other_the_map_or_the_simulator(self, env):
+        tokens = {
+            NAUTA_ERP: (await self._connect(env, NAUTA_ERP))["access_token"],
+            NAUTA_APP: (await self._connect(env, NAUTA_APP))["access_token"],
+            MAP: (await connect(env))["access_token"],
+            TRAINING: (await TestTrainingResource()._connect(env))["access_token"],
+        }
+        assert set(tokens) == set(PROTECTED)  # every registered resource is covered
+        for minted_for, access in tokens.items():
+            for resource, entry in PROTECTED.items():
+                verified = resource_tokens.verify_access_token(access, entry)
+                if resource == minted_for:
+                    assert verified and verified["aud"] == resource
+                else:
+                    assert verified is None, (minted_for, resource)
+                    with pytest.raises(jwt.InvalidAudienceError):
+                        jwks_claims(access, audience=resource)
+
+    @pytest.mark.parametrize(
+        "bound,other", [(NAUTA_ERP, NAUTA_APP), (NAUTA_APP, NAUTA_ERP), (NAUTA_ERP, MAP)]
+    )
+    async def test_a_grant_cannot_switch_resources(self, env, bound, other):
+        code, verifier, _ = await self._code(env, bound)
+        assert_oauth_error(await exchange(env, code, verifier, resource=other), "invalid_target")
+
+        body = await self._connect(env, bound)
+        assert_oauth_error(
+            await refresh(env, body["refresh_token"], resource=other), "invalid_target"
+        )
+
+    @pytest.mark.parametrize("resource", [NAUTA_ERP, NAUTA_APP])
+    async def test_the_map_grant_cannot_switch_to_nauta(self, env, resource):
+        code, verifier, _ = await get_code(env)
+        assert_oauth_error(await exchange(env, code, verifier, resource=resource), "invalid_target")
+
+    @pytest.mark.parametrize("resource", [NAUTA_ERP, NAUTA_APP])
+    async def test_client_credentials_is_refused(self, env, resource):
+        machine_secret = "jns_test_nauta_machine_secret_placeholder"
+        async with env.factory() as session:
+            machine = _row(
+                env.admin.id,
+                "jnc_test_nauta_machine",
+                name="nauta-machine",
+                redirect_uris=[],
+                secret=machine_secret,
+                scopes=["nauta.slice:read"],
+            )
+            machine.grant_types = ["client_credentials"]
+            session.add(machine)
+            await session.commit()
+
+        for client_id, secret in (
+            ("jnc_test_nauta_machine", machine_secret),
+            (LEGACY, LEGACY_SECRET),
+        ):
+            response = await token(
+                env,
+                {
+                    "grant_type": "client_credentials",
+                    "client_id": client_id,
+                    "client_secret": secret,
+                    "resource": resource,
+                    "scope": "nauta.slice:read",
+                },
+            )
+            assert_oauth_error(response, "invalid_target")
+
+    @pytest.mark.parametrize(
+        "resources",
+        [
+            [NAUTA_ERP, NAUTA_APP],
+            [NAUTA_APP, NAUTA_ERP],
+            [NAUTA_ERP, MAP],
+            [NAUTA_APP, TRAINING],
+        ],
+    )
+    async def test_one_resource_per_request(self, env, resources):
+        _, challenge = pkce()
+        response = await authorize(
+            env,
+            authorize_params(challenge, resource=resources, scope=NAUTA_SCOPES),
+            env.director,
+        )
+        assert_redirect_error(response, "invalid_target")
+
+        code, verifier, _ = await self._code(env, resources[0])
+        assert_oauth_error(
+            await exchange(env, code, verifier, resource=resources), "invalid_target"
+        )
+
+    @pytest.mark.parametrize(
+        "resource,scope",
+        [(NAUTA_ERP, ALL_SCOPES), (NAUTA_APP, TRAINING_SCOPES), (MAP, NAUTA_SCOPES)],
+    )
+    async def test_scopes_do_not_cross_resources(self, env, resource, scope):
+        _, challenge = pkce()
+        response = await authorize(
+            env, authorize_params(challenge, resource=resource, scope=scope), env.director
+        )
+        assert_redirect_error(response, "invalid_scope")
+
+    @pytest.mark.parametrize(
+        "resource,name", [(NAUTA_ERP, "ERP de Crea Tu Mundo"), (NAUTA_APP, "Nauta")]
+    )
+    async def test_consent_screen_names_the_resource_and_its_scope(self, env, resource, name):
+        _, challenge = pkce()
+        page = await authorize(
+            env, authorize_params(challenge, resource=resource, scope=NAUTA_SCOPES), env.director
+        )
+        assert page.status_code == 200
+        assert name in page.text
+        assert (
+            "Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura" in page.text
+        )
+        assert "Permitir" in page.text
+
+    async def test_sign_in_method_per_host(self, env):
+        _, challenge = pkce()
+        erp = await authorize(
+            env, authorize_params(challenge, resource=NAUTA_ERP, scope=NAUTA_SCOPES)
+        )
+        assert erp.status_code == 302
+        erp_params = query(erp.headers["location"])
+        assert erp_params["login_method"] == "magic_link"
+        assert erp_params["client_name"] == "ERP de Crea Tu Mundo (claude.ai)"
+
+        cockpit = await authorize(
+            env, authorize_params(challenge, resource=NAUTA_APP, scope=NAUTA_SCOPES)
+        )
+        assert cockpit.status_code == 302
+        cockpit_params = query(cockpit.headers["location"])
+        assert "login_method" not in cockpit_params  # the deployment default
+        assert cockpit_params["client_name"] == "Nauta (claude.ai)"
+        stored = json.loads(
+            await env.redis.strict_get(f"oauth:pre_login:{cockpit_params['auth_request_id']}")
+        )
+        assert stored["resource"] == NAUTA_APP and stored["login_method"] is None
 
 
 class TestContentSecurityPolicy:
