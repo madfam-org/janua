@@ -49,7 +49,12 @@ INTERNAL_KEY = "test-internal-api-key-consumer-edge"
 REGISTER_URL = "/api/v1/oauth/clients/register"
 TOKEN_URL = "/api/v1/oauth/token"
 
-SHARED_AUDIENCE = "karafiel-api"
+# A NON-reserved audience: since the internal key may no longer create a client
+# for a reserved ecosystem audience (that is a signed-in platform admin's act,
+# tests/unit/routers/test_oauth_clients_register_key_limits.py), this suite
+# exercises the name-keyed identity rules on an ordinary audience. The rules are
+# the same for both kinds of audience.
+SHARED_AUDIENCE = "acme-ledger-api"
 
 
 @pytest_asyncio.fixture
@@ -133,7 +138,7 @@ class TestMultipleClientsPerAudience:
         api, session_factory = registry
 
         first = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         assert first.status_code == 201, first.text
         assert first.json()["client_secret"] is not None
@@ -142,9 +147,9 @@ class TestMultipleClientsPerAudience:
         # HTTP schema's scope regex (`^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$`) rejects
         # the hyphen, so that scope is reachable only via the DB seed path. That
         # pre-existing divergence between the two provisioning paths is out of
-        # scope for this change; `legal:draft` exercises the same behaviour.
+        # scope for this change; an ordinary scope exercises the same behaviour.
         second = await _register(
-            api, _machine_payload("nauta-legal-drafts", scopes=["legal:draft"])
+            api, _machine_payload("nauta-legal-drafts", scopes=["ledger:read"])
         )
 
         # The whole point: a genuine 201 create, not a 200 upsert onto the first.
@@ -175,13 +180,13 @@ class TestMultipleClientsPerAudience:
         api, session_factory = registry
 
         first = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         assert first.status_code == 201, first.text
         first_client_id = first.json()["client_id"]
 
         await _register(
-            api, _machine_payload("nauta-legal-drafts", scopes=["legal:draft"])
+            api, _machine_payload("nauta-legal-drafts", scopes=["ledger:read"])
         )
 
         async with session_factory() as session:
@@ -192,23 +197,24 @@ class TestMultipleClientsPerAudience:
             ).scalar_one()
 
         assert preserved.name == "zavlo-cfdi-emitter"
-        assert preserved.allowed_scopes == ["cfdi:issue"]
+        assert preserved.allowed_scopes == ["ledger:post"]
         assert preserved.description == "zavlo-cfdi-emitter consumer edge"
 
     async def test_four_consumer_edges_coexist_on_overlapping_audiences(self, registry):
         """The edges ADR-006 names, plus the hyperobjects-coverage client.
 
         fashion-cabinet-body-render, white-label licence minting and
-        Selva→Tablaco quotes all target yantra4d-api; under the old key only one
-        of them could exist.
+        Selva→Tablaco quotes all target one render API (here an ordinary audience
+        standing in for yantra4d-api, which is reserved); under the old key only
+        one of them could exist.
         """
         api, session_factory = registry
 
         edges = [
-            ("fashion-cabinet-body-render", "yantra4d-api", ["yantra4d:render"]),
-            ("yantra4d-white-label-licence", "yantra4d-api", ["yantra4d:license"]),
-            ("selva-tablaco-quote", "yantra4d-api", ["yantra4d:quote"]),
-            ("ceq-hyperobjects-coverage", "yantra4d-api", ["yantra4d:coverage"]),
+            ("fashion-cabinet-body-render", "acme-render-api", ["render:body"]),
+            ("yantra4d-white-label-licence", "acme-render-api", ["render:license"]),
+            ("selva-tablaco-quote", "acme-render-api", ["render:quote"]),
+            ("ceq-hyperobjects-coverage", "acme-render-api", ["render:coverage"]),
         ]
 
         client_ids = set()
@@ -227,7 +233,7 @@ class TestMultipleClientsPerAudience:
             rows = (
                 (
                     await session.execute(
-                        select(OAuthClient).where(OAuthClient.audience == "yantra4d-api")
+                        select(OAuthClient).where(OAuthClient.audience == "acme-render-api")
                     )
                 )
                 .scalars()
@@ -249,14 +255,14 @@ class TestMultipleClientsPerAudience:
         api, _ = registry
 
         zavlo = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         nauta = await _register(
-            api, _machine_payload("nauta-legal-drafts", scopes=["legal:draft"])
+            api, _machine_payload("nauta-legal-drafts", scopes=["ledger:read"])
         )
         assert zavlo.status_code == 201 and nauta.status_code == 201
 
-        for issued, scope in ((zavlo, "cfdi:issue"), (nauta, "legal:draft")):
+        for issued, scope in ((zavlo, "ledger:post"), (nauta, "ledger:read")):
             body = issued.json()
             token_response = await api.post(
                 TOKEN_URL,
@@ -286,7 +292,7 @@ class TestMultipleClientsPerAudience:
                 "grant_type": "client_credentials",
                 "client_id": zavlo.json()["client_id"],
                 "client_secret": zavlo.json()["client_secret"],
-                "scope": "legal:draft",
+                "scope": "ledger:read",
             },
         )
         assert crossed.status_code == 400
@@ -299,20 +305,20 @@ class TestSameNameStillUpdates:
         api, session_factory = registry
 
         created = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         assert created.status_code == 201
         original_client_id = created.json()["client_id"]
 
         again = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue", "cfdi:cancel"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post", "ledger:void"])
         )
         assert again.status_code == 200, again.text
         assert again.json()["client_id"] == original_client_id
         # An upsert never re-issues a credential.
         assert again.json()["client_secret"] is None
         # ...but it does reconcile non-secret fields.
-        assert again.json()["allowed_scopes"] == ["cfdi:issue", "cfdi:cancel"]
+        assert again.json()["allowed_scopes"] == ["ledger:post", "ledger:void"]
 
         async with session_factory() as session:
             count = len(
@@ -330,25 +336,26 @@ class TestSameNameStillUpdates:
             )
         assert count == 1
 
-    async def test_same_name_may_move_its_audience(self, registry):
-        """A single-client-per-audience caller that repoints its audience still
-        updates in place rather than forking a second row."""
+    async def test_same_name_may_not_move_its_audience_with_the_key(self, registry):
+        """Repointing a client's audience changes what its tokens are trusted
+        for: through the internal key it is refused (403, fields named, nothing
+        written), and a signed-in platform admin makes that change instead."""
         api, session_factory = registry
 
         first = await _register(
-            api, _machine_payload("routecraft-billing-relay", audience="dhanam-api", scopes=["billing:events"])
+            api, _machine_payload("routecraft-billing-relay", audience="acme-billing-api", scopes=["relay:events"])
         )
         assert first.status_code == 201
 
         moved = await _register(
             api,
             _machine_payload(
-                "routecraft-billing-relay", audience="dhanam-api-v2", scopes=["billing:events"]
+                "routecraft-billing-relay", audience="acme-billing-api-v2", scopes=["relay:events"]
             ),
         )
-        assert moved.status_code == 200, moved.text
-        assert moved.json()["client_id"] == first.json()["client_id"]
-        assert moved.json()["audience"] == "dhanam-api-v2"
+        assert moved.status_code == 403, moved.text
+        body = moved.json()
+        assert "audience" in (body.get("detail") or body.get("error", {}).get("message", ""))
 
         async with session_factory() as session:
             rows = (
@@ -363,6 +370,7 @@ class TestSameNameStillUpdates:
                 .all()
             )
         assert len(rows) == 1
+        assert rows[0].audience == "acme-billing-api"
 
 
 class TestInternalRegistrationAuditRows:
@@ -381,7 +389,7 @@ class TestInternalRegistrationAuditRows:
         api, session_factory = registry
 
         created = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         assert created.status_code == 201
 
@@ -403,9 +411,9 @@ class TestInternalRegistrationAuditRows:
     async def test_update_writes_an_audit_row(self, registry):
         api, session_factory = registry
 
-        await _register(api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"]))
+        await _register(api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"]))
         again = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         assert again.status_code == 200
 
@@ -420,7 +428,7 @@ class TestInternalRegistrationAuditRows:
         api, session_factory = registry
 
         created = await _register(
-            api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"])
+            api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"])
         )
         secret = created.json()["client_secret"]
         assert secret and secret.startswith("jns_")
@@ -443,8 +451,8 @@ class TestInternalRegistrationAuditRows:
         """
         api, session_factory = registry
 
-        await _register(api, _machine_payload("zavlo-cfdi-emitter", scopes=["cfdi:issue"]))
-        await _register(api, _machine_payload("nauta-legal-drafts", scopes=["legal:draft"]))
+        await _register(api, _machine_payload("zavlo-cfdi-emitter", scopes=["ledger:post"]))
+        await _register(api, _machine_payload("nauta-legal-drafts", scopes=["ledger:read"]))
 
         rows = await self._audit_rows(
             session_factory, "oauth_client_registered_internal_created"

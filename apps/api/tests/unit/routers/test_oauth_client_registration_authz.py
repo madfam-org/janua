@@ -726,10 +726,18 @@ async def test_register_does_not_converge_onto_a_non_admin_row(env):
 
 
 async def test_register_still_converges_onto_admin_rows(env):
+    """A reserved client is a platform admin's registration; its caller's
+    unchanged re-registration through the internal key still converges."""
     headers = {"X-Internal-API-Key": INTERNAL_KEY}
     payload = _machine("consumer-edge", audience="karafiel-api", allowed_scopes=["cfdi:issue"])
-    first = await env.http.post(REGISTER_URL, headers=headers, json=payload)
+
+    refused = await env.http.post(REGISTER_URL, headers=headers, json=payload)
+    assert refused.status_code == 403, refused.text
+
+    env.act_as(env.platform_admin)
+    first = await _create(env, payload)
     assert first.status_code == 201, first.text
+
     again = await env.http.post(REGISTER_URL, headers=headers, json=payload)
     assert again.status_code == 200, again.text
     assert again.json()["client_id"] == first.json()["client_id"]
