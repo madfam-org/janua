@@ -58,11 +58,15 @@ for the token's `sub` on every call; the token itself carries no workspace.
 | scope | `nauta.slice:read` «Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura» | the same |
 | access / refresh lifetime | 900 seconds / rotation, 7-day idle and 30-day maximum | the same |
 | clients | the MAP's: the Claude, Claude Code and ChatGPT CIMD client_ids, their exact callbacks, loopback allowed | the same |
-| first login method offered | emailed link (`magic_link`) | the deployment default (`HOSTED_LOGIN_DEFAULT_METHOD`), as the cockpit's own sign-in |
+| first login method offered | emailed link (`magic_link`) | the deployment default (`HOSTED_LOGIN_DEFAULT_METHOD`, `password` unless an operator changes it), as the cockpit's own sign-in |
 
 Nauta's machine MCP at `/mcp` is not a protected resource here: it keeps its
 machine tokens, and neither `https://erp.creatumundo.mx/mcp` nor
 `https://app.nauta.quest/mcp` is registered.
+
+As for the MAP, the route must verify `typ` `at+jwt`, `iss`, `aud` (its own
+host's URI) and `exp`, and refuse any token with a Janua `type` claim (see
+[Tokens](#tokens)).
 
 ### Isolated Crea Tu Mundo training resource
 
