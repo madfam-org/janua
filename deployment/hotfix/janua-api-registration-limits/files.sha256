@@ -1,0 +1,3 @@
+e0a27c0dcc506320e3a1ac98c26a3ac4a5081c0083b441cb841d7d4fc660c2c6  deployment/hotfix/janua-api-registration-limits/oauth_clients.py.shipped
+82831678323968db38dc9e7574400a946ed90754a7deb30213b4c850be4cd637  apps/api/app/routers/v1/internal_oauth_client_scopes.py
+851252e54660bfaca7e341c505967dab88583a001f9c957c699886861f5f45d4  apps/api/app/dependencies.py

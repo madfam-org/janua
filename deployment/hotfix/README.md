@@ -14,7 +14,7 @@ production?" without walking the chain record by record.
 **Current production pin** for `janua-api` in the production overlay
 is `ghcr.io/madfam-org/janua-release@sha256:616a4f23cf282437b6061020de228104fa2f50d451989898daf24c6e3636052e`
 ([private release 01](janua-api-private-01/README.md), based on row 19).
-Row 20 remains outside this release. Rebuild any successor on the current pin.
+Row 20 remains outside this release. Rebuild any successor on the current pin (row 21 is built that way, as a private release).
 
 ## The chain, oldest first
 
@@ -50,6 +50,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19 | [`janua-api-jwt-bearer`](janua-api-jwt-bearer/README.md) | #902 (owner approval 2026-12-10); #883's additive `require_human_platform_admin` it imports | #902's merge (content: the folder's `files.sha256`); `a095134c` | `core/reserved_oauth_grants.py`, `models/oauth_client_jwt_bearer.py`, `routers/v1/oauth_client_jwt_bearer.py`, `routers/v1/oauth_provider_jwt_bearer.py`, `services/jwt_bearer_grant.py`, `core/oauth_metadata.py`, `core/redis_circuit_breaker.py`, `main_routers.py`, `routers/v1/oauth_provider_token.py`, `schemas/oauth_client.py`, `services/oauth_client_authority.py`, `dependencies.py`; `routers/v1/oauth_clients.py`, `routers/v1/oauth_provider_shared.py` and `services/oauth_client_service.py` from the folder's `.shipped` copies (production's copy plus only #902's hunks); `alembic/versions/023_oauth_client_jwt_bearer.py` (file only) | `sha256:7273f462…` | pin PR of 2026-12-11 |
 | 19a | [Private release 01](janua-api-private-01/README.md) | API maintenance | Private | One file | `sha256:616a4f23…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | not yet built | — |
+| 21 | [`janua-api-registration-limits`](janua-api-registration-limits/README.md) | #913, #914 (owner approval 2026-12-15) | `74b9e6cc`, `855d38ed` | `dependencies.py`, `routers/v1/internal_oauth_client_scopes.py`; `routers/v1/oauth_clients.py` from the folder's `oauth_clients.py.shipped` (production's copy plus only #914's hunks) | to be built as a private release on the current pin; not yet built | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
 serves the jwt-bearer grant, and no client can use it until a human platform admin registers one.
