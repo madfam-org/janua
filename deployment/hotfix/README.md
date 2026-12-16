@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:4fc3b6777cf5211bc934b12b1aa8818e67cf6de8f01bf09b9144d5529b60ddb1`
-([private release 02](janua-api-private-02/README.md), based on private release 01).
+is `ghcr.io/madfam-org/janua-release@sha256:a44646f490f1a7520b7ae121eec3c6e84fbe7bddec29a82cdf860948004f7ab1`
+([private release 03](janua-api-private-03/README.md), based on private release 02).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -50,12 +50,15 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19 | [`janua-api-jwt-bearer`](janua-api-jwt-bearer/README.md) | #902 (owner approval 2026-12-10); #883's additive `require_human_platform_admin` it imports | #902's merge (content: the folder's `files.sha256`); `a095134c` | `core/reserved_oauth_grants.py`, `models/oauth_client_jwt_bearer.py`, `routers/v1/oauth_client_jwt_bearer.py`, `routers/v1/oauth_provider_jwt_bearer.py`, `services/jwt_bearer_grant.py`, `core/oauth_metadata.py`, `core/redis_circuit_breaker.py`, `main_routers.py`, `routers/v1/oauth_provider_token.py`, `schemas/oauth_client.py`, `services/oauth_client_authority.py`, `dependencies.py`; `routers/v1/oauth_clients.py`, `routers/v1/oauth_provider_shared.py` and `services/oauth_client_service.py` from the folder's `.shipped` copies (production's copy plus only #902's hunks); `alembic/versions/023_oauth_client_jwt_bearer.py` (file only) | `sha256:7273f462…` | pin PR of 2026-12-11 |
 | 19a | [Private release 01](janua-api-private-01/README.md) | API maintenance | Private | One file | `sha256:616a4f23…` | Private release pin |
 | 19b | [Private release 02](janua-api-private-02/README.md) | API maintenance | Private | Private | `sha256:4fc3b677…` | Private release pin |
+| 19c | [Private release 03](janua-api-private-03/README.md) | #919 | `e3bf38b2` | `core/protected_resources.py` | `sha256:a44646f4…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
 serves the jwt-bearer grant, and no client can use it until a human platform admin registers one.
 
-A later row overrides an earlier one for the same path (row 1, then row 6,
+A later row overrides an earlier one for the same path (row 2, re-laid
+identically by row 14, then row 19c, for `core/protected_resources.py`;
+row 1, then row 6,
 then row 10, then row 14's whole-tree lay, then row 17, for
 `core/reserved_oauth_boundaries.py`; row 4, then row 9, for
 `services/org_claims_service.py`; row 6, then row 11, then row 13, for
