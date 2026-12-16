@@ -186,15 +186,27 @@ async def test_register_is_idempotent_without_secret(oauth_register_client: Asyn
 
 
 async def _seed_pinned(client: AsyncClient, payload: dict) -> None:
-    """Create a pinned-id client as a platform admin (pinning is an operator act)."""
-    from app.schemas.oauth_client import OAuthClientCreate
-    from app.services.oauth_client_service import OAuthClientService
+    """A pinned-id row as a platform admin registers it (pinning is an operator act)."""
+    from app.models import OAuthClient
 
     async with client.session_factory() as session:
-        admin = await session.get(User, client.admin_id)
-        await OAuthClientService(session).create_client(
-            data=OAuthClientCreate(**payload), created_by=admin
+        session.add(
+            OAuthClient(
+                id=uuid.uuid4(),
+                created_by=client.admin_id,
+                client_id=payload["client_id"],
+                client_secret_hash="fixture-hash-not-a-credential",
+                client_secret_prefix="jns_fixt",
+                name=payload["name"],
+                redirect_uris=payload["redirect_uris"],
+                audience=payload["audience"],
+                allowed_scopes=payload["allowed_scopes"],
+                grant_types=payload["grant_types"],
+                is_active=True,
+                is_confidential=payload["is_confidential"],
+            )
         )
+        await session.commit()
 
 
 @pytest.mark.asyncio

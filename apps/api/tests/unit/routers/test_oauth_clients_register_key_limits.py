@@ -23,8 +23,6 @@ from app.core.redis import get_redis
 from app.database import get_db
 from app.main import app
 from app.models import Base, OAuthClient, Organization, User, UserStatus
-from app.schemas.oauth_client import OAuthClientCreate
-from app.services.oauth_client_service import OAuthClientService
 
 INTERNAL_KEY = "test-internal-api-key-key-limits"
 REGISTER_URL = "/api/v1/oauth/clients/register"
@@ -85,6 +83,24 @@ def _login(name: str = "acme-portal-login") -> dict:
         "grant_types": ["authorization_code", "refresh_token"],
         "is_confidential": True,
     }
+
+
+def _admin_row(created_by: uuid.UUID, payload: dict, client_id: str | None = None) -> OAuthClient:
+    """A row as a platform admin registers it, written directly (no secret is used)."""
+    return OAuthClient(
+        id=uuid.uuid4(),
+        created_by=created_by,
+        client_id=client_id or f"jnc_{uuid.uuid4().hex[:24]}",
+        client_secret_hash="fixture-hash-not-a-credential",
+        client_secret_prefix="jns_fixt",
+        name=payload["name"],
+        redirect_uris=payload.get("redirect_uris") or [],
+        audience=payload.get("audience"),
+        allowed_scopes=payload.get("allowed_scopes") or [],
+        grant_types=payload.get("grant_types") or [],
+        is_active=True,
+        is_confidential=payload.get("is_confidential", True),
+    )
 
 
 async def _register(client: AsyncClient, payload: dict):
@@ -187,10 +203,8 @@ async def test_admin_registered_reserved_client_converges_unchanged(env):
         "is_confidential": True,
     }
     async with session_factory() as session:
-        admin_row = await session.get(User, admin.id)
-        await OAuthClientService(session).create_client(
-            data=OAuthClientCreate(**payload), created_by=admin_row
-        )
+        session.add(_admin_row(admin.id, payload))
+        await session.commit()
     again = await _register(client, payload)
     assert again.status_code == 200, again.text
 
@@ -335,10 +349,8 @@ async def test_scopes_of_a_reserved_client_are_fixed_for_the_key(env):
         "is_confidential": True,
     }
     async with session_factory() as session:
-        admin_row = await session.get(User, admin.id)
-        await OAuthClientService(session).create_client(
-            data=OAuthClientCreate(**payload), created_by=admin_row
-        )
+        session.add(_admin_row(admin.id, payload))
+        await session.commit()
     widened = {**payload, "allowed_scopes": ["openid", "profile", "email", "offline_access"]}
     refused = await _register(client, widened)
     assert refused.status_code == 403, refused.text
