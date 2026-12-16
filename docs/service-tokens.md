@@ -73,7 +73,6 @@ platform admin's: `POST /api/v1/oauth/clients` and its update route, or a new cl
 confidentiality or organization change (`enclii` does this when run with an admin session instead of the internal
 key). The internal scope-grant route likewise adds ordinary scopes only.
 
-
 Provisioned by an operator with `apps/api/scripts/seed_service_clients.py`
 (or zero-touch via `POST /api/v1/oauth/clients/register` +
 `X-Internal-API-Key`).
