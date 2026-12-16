@@ -1747,7 +1747,7 @@ class TestNautaPeopleResources:
         assert_redirect_error(response, "invalid_scope")
 
     @pytest.mark.parametrize(
-        "resource,name", [(NAUTA_ERP, "ERP de Crea Tu Mundo"), (NAUTA_APP, "Nauta")]
+        "resource,name", [(NAUTA_ERP, "ERP de Crea Tu Mundo"), (NAUTA_APP, "espacio de Nauta")]
     )
     async def test_consent_screen_names_the_resource_and_its_scope(self, env, resource, name):
         _, challenge = pkce()
@@ -1755,7 +1755,7 @@ class TestNautaPeopleResources:
             env, authorize_params(challenge, resource=resource, scope=NAUTA_SCOPES), env.director
         )
         assert page.status_code == 200
-        assert name in page.text
+        assert f"claude.ai quiere acceder al {name}" in page.text
         assert (
             "Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura" in page.text
         )
@@ -1777,7 +1777,7 @@ class TestNautaPeopleResources:
         assert cockpit.status_code == 302
         cockpit_params = query(cockpit.headers["location"])
         assert "login_method" not in cockpit_params  # the deployment default
-        assert cockpit_params["client_name"] == "Nauta (claude.ai)"
+        assert cockpit_params["client_name"] == "espacio de Nauta (claude.ai)"
         stored = json.loads(
             await env.redis.strict_get(f"oauth:pre_login:{cockpit_params['auth_request_id']}")
         )

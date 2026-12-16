@@ -54,7 +54,7 @@ for the token's `sub` on every call; the token itself carries no workspace.
 | Field | ERP de Crea Tu Mundo | Nauta |
 | --- | --- | --- |
 | `resource` (= token `aud`, byte for byte) | `https://erp.creatumundo.mx/api/mcp` | `https://app.nauta.quest/api/mcp` |
-| `display_name` (consent screen) | «ERP de Crea Tu Mundo» | «Nauta» |
+| `display_name` (consent screen) | «ERP de Crea Tu Mundo» | «espacio de Nauta» (the consent screen reads «… quiere acceder al espacio de Nauta») |
 | scope | `nauta.slice:read` «Consultar el espacio de trabajo de tu organización en Nauta, sólo lectura» | the same |
 | access / refresh lifetime | 900 seconds / rotation, 7-day idle and 30-day maximum | the same |
 | clients | the MAP's: the Claude, Claude Code and ChatGPT CIMD client_ids, their exact callbacks, loopback allowed | the same |

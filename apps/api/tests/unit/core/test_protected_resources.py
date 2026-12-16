@@ -189,7 +189,7 @@ class TestTheNautaEntries:
         "uri,entry,name",
         [
             (NAUTA_ERP, NAUTA_ERP_CREA_TU_MUNDO, "ERP de Crea Tu Mundo"),
-            (NAUTA_APP, NAUTA_COCKPIT, "Nauta"),
+            (NAUTA_APP, NAUTA_COCKPIT, "espacio de Nauta"),
         ],
     )
     def test_registered_under_its_exact_uri_with_one_read_scope(self, uri, entry, name):

@@ -234,7 +234,7 @@ NAUTA_ERP_CREA_TU_MUNDO = ProtectedResource(
 #: Nauta's cockpit host, for advisors reaching the workspaces they belong to.
 NAUTA_COCKPIT = ProtectedResource(
     resource="https://app.nauta.quest/api/mcp",
-    display_name="Nauta",
+    display_name="espacio de Nauta",
     scopes=(NAUTA_SLICE_READ,),
     client_policy=NAUTA_PEOPLE_CLIENT_POLICY,
     access_token_ttl_seconds=15 * 60,
