@@ -2,8 +2,7 @@
 
 **Status (2026-12-15): superseded; this image will never be built or pinned.** Its base, row 19,
 is no longer production's image, so building on it would drop changes production already
-runs. janua#908's change ships in a later release built on production's current image, and
-this folder's build workflow has been removed. The rest of this page records the change as
+runs. This folder's build workflow has been removed. The rest of this page records the change as
 approved; the proof script stays as the reference check for it.
 
 Owner approval: ruling
