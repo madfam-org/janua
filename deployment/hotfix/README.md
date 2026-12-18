@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:a44646f490f1a7520b7ae121eec3c6e84fbe7bddec29a82cdf860948004f7ab1`
-([private release 03](janua-api-private-03/README.md), based on private release 02).
+is `ghcr.io/madfam-org/janua-release@sha256:2d235690a76fffc962822061cdbde0cd08f6a62e9fda928a7d2147e8f8f2f8cd`
+([private release 04](janua-api-private-04/README.md), based on private release 03).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -51,6 +51,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19a | [Private release 01](janua-api-private-01/README.md) | API maintenance | Private | One file | `sha256:616a4f23…` | Private release pin |
 | 19b | [Private release 02](janua-api-private-02/README.md) | API maintenance | Private | Private | `sha256:4fc3b677…` | Private release pin |
 | 19c | [Private release 03](janua-api-private-03/README.md) | #919 | `e3bf38b2` | `core/protected_resources.py` | `sha256:a44646f4…` | Private release pin |
+| 19d | [Private release 04](janua-api-private-04/README.md) | API maintenance | Private | One file | `sha256:2d235690…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
