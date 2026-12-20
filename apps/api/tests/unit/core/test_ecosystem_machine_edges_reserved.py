@@ -165,6 +165,15 @@ ECOSYSTEM_MACHINE_EDGES: dict[str, tuple[str, tuple[str, ...], bool]] = {
             ("enclii", "janua.dev"),
         )
     },
+    # The ops agents' Karafiel client reads one more tool, ``contract_totals``
+    # (karafiel#512): counts by state and one date, under a scope of its own.
+    # This entry replaces the one above; enclii declares the scope on the
+    # client, granted only after this reservation deploys.
+    "ops-agents-karafiel-cogs": (
+        "karafiel-api",
+        ("karafiel-cogs:read", "karafiel-contracts:read"),
+        True,
+    ),
 }
 
 #: scope -> where the consumer authorizes a machine token on it. None of these
@@ -178,6 +187,10 @@ CONSUMER_MACHINE_SCOPES: dict[str, str] = {
     "fiscal:invoice": "karafiel apps/api/core/middleware/active_rfc.py",
     "fiscal:csf-intake": "karafiel apps/api/core/middleware/active_rfc.py",
     "familia:documents": "karafiel apps/api/core/middleware/active_rfc.py",
+    "karafiel-contracts:read": (
+        "karafiel apps/api/core/middleware/active_rfc.py SERVICE_SCOPE_PREFIXES, "
+        "apps/api/karafiel_mcp/contract_tools.py (karafiel#512)"
+    ),
     "phynd-crm-engagements:read": (
         "phynd-crm apps/web/src/lib/trpc/machine-auth.ts MACHINE_SCOPE_GRANTS"
     ),

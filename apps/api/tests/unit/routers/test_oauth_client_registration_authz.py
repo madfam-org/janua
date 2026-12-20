@@ -398,6 +398,7 @@ MACHINE_EDGE_SCOPES = [
     "legal:employment-draft",
     "legal:contractor-draft",
     "familia:documents",
+    "karafiel-contracts:read",
     "dhanam:merchant-read",
     "dhanam-scheduled-payments:write",
     "dhanam-cost-events:write",

@@ -107,8 +107,9 @@ else:
   to the token's own organization: all of Karafiel's (`cfdi:issue`,
   `legal:draft`, `legal:employment-draft`, `legal:contractor-draft`,
   `legal:client-profile`, `fiscal:invoice`, `fiscal:csf-intake`,
-  `familia:documents`; Karafiel pins every service token holding one to
-  MADFAM's own RFC), Dhanam's (`billing:events`,
+  `familia:documents`, `karafiel-contracts:read` (one MCP tool that returns
+  totals of contracts, never a contract); Karafiel pins every service token
+  holding one to MADFAM's own RFC), Dhanam's (`billing:events`,
   `dhanam-scheduled-payments:write`, `dhanam-cost-events:write`,
   `dhanam:merchant-read`, `dhanam-bank-ledger:read`, and the brand
   directory's `dhanam-brands:read` and `dhanam-brands:propose` (RFC 0083: the

@@ -90,6 +90,8 @@ def test_consent_purpose_audiences_and_names_are_reserved_by_construction():
         "fiscal:invoice",
         "fiscal:csf-intake",
         "familia:documents",
+        "karafiel-contracts:read",
+        " karafiel-contracts:read ",
         "dhanam-scheduled-payments:write",
         "dhanam:scheduled-payments:write",
         "dhanam-cost-events:write",

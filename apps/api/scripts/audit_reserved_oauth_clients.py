@@ -99,6 +99,7 @@ RESERVED_SCOPES = frozenset(
         "fiscal:invoice",
         "fiscal:csf-intake",
         "familia:documents",
+        "karafiel-contracts:read",
         "billing:events",
         "dhanam-scheduled-payments:write",
         "dhanam:scheduled-payments:write",
