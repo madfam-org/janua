@@ -3,16 +3,17 @@ Organization Members API Routes
 Complete member lifecycle management endpoints
 """
 
+from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
 from ...dependencies import get_current_user, get_db, get_redis
-from ...models import User
+from ...models import Organization, OrganizationMember, User
 from ...services.organization_member_service import OrganizationMemberService
 from ...services.rbac_service import RBACService
 from ...services.service_principal import is_service_principal
@@ -45,7 +46,9 @@ class MemberResponse(BaseModel):
     organization_id: UUID
     role: str
     status: str
-    joined_at: str
+    # The column is a timestamp. Declared `str`, the response could never be
+    # built from a membership row.
+    joined_at: Optional[datetime] = None
     metadata: Optional[dict] = None
     # Is the member's identity a technical/service account rather than a
     # person? Sourced from `User.is_service_account`, not from the membership
@@ -78,27 +81,73 @@ class InvitationResponse(BaseModel):
 router = APIRouter(prefix="/organizations/{organization_id}/members", tags=["Organization Members"])
 
 
+async def _require_org_read(db: Session, user: User, organization_id: UUID) -> None:
+    """Admit a reader of an organization's member list, or raise 403.
+
+    `org:read` is the permission every role carries, so the readers are the
+    organization's owner, a member whose membership is active, and a platform
+    admin. The check is made here, on the request's own async session, the way
+    the organization routes do (`organizations/dependencies.py`).
+
+    One answer for every refusal, an organization that does not exist included:
+    a caller who may not read the list is not told whether there is one.
+    """
+    if getattr(user, "is_admin", False):
+        return
+
+    owner_id = (
+        await db.execute(select(Organization.owner_id).where(Organization.id == organization_id))
+    ).scalar_one_or_none()
+    if owner_id is not None and owner_id == user.id:
+        return
+
+    membership = (
+        await db.execute(
+            select(OrganizationMember.id)
+            .where(
+                and_(
+                    OrganizationMember.organization_id == organization_id,
+                    OrganizationMember.user_id == user.id,
+                    OrganizationMember.status == "active",
+                )
+            )
+            .limit(1)
+        )
+    ).first()
+    if membership is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied: org:read"
+        )
+
+
 @router.get("", response_model=List[MemberResponse])
 async def get_members(
     organization_id: UUID,
-    include_removed: bool = Query(False, description="Include removed members"),
+    include_removed: bool = Query(False, description="Include members who are not active"),
     db: Session = Depends(get_db),
-    redis=Depends(get_redis),
     current_user: User = Depends(get_current_user),
 ):
-    """Get all organization members"""
-    # Check permissions
-    rbac = RBACService(db, redis)
-    await rbac.enforce_permission(current_user.id, organization_id, "org:read")
+    """Get all organization members.
 
-    service = OrganizationMemberService(db, redis)
-    members = await service.get_members(organization_id, include_removed)
+    Active memberships by default; `include_removed` adds every other state
+    (suspended, removed). Oldest membership first, so the order is stable.
 
-    # Enrich each membership with its identity's service-principal flag.
-    # Resolved HERE rather than inside the service because the service caches
-    # its rows in Redis; deriving the flag after the cache read keeps a stale
-    # cache from ever asserting that a technical login is a person (or the
-    # reverse) after an operator flips it. One query for the whole page.
+    Reads on the request's async session. It went through `RBACService` and
+    `OrganizationMemberService` before, which are written for a synchronous
+    session and raise on this one, so the route answered 500 to every caller.
+    """
+    await _require_org_read(db, current_user, organization_id)
+
+    statement = select(OrganizationMember).where(
+        OrganizationMember.organization_id == organization_id
+    )
+    if not include_removed:
+        statement = statement.where(OrganizationMember.status == "active")
+    statement = statement.order_by(OrganizationMember.joined_at, OrganizationMember.id)
+    members = (await db.execute(statement)).scalars().all()
+
+    # Enrich each membership with its identity's service-principal flag, read
+    # from the `User` row on every request so an operator's change shows at once.
     return await _with_service_principal_flags(members, db)
 
 
@@ -109,7 +158,20 @@ async def _with_service_principal_flags(members, db) -> List[MemberResponse]:
     user is gone) fall back to False — "person" — which is the pre-existing
     rendering, never a surprise disappearance from a roster.
     """
-    responses = [MemberResponse.model_validate(m, from_attributes=True) for m in members]
+    # Built field by field. `from_attributes` would read `metadata` off the
+    # model, and on a SQLAlchemy model that name is the table registry, not a
+    # dictionary; a membership row carries no metadata of its own.
+    responses = [
+        MemberResponse(
+            id=member.id,
+            user_id=member.user_id,
+            organization_id=member.organization_id,
+            role=member.role,
+            status=member.status,
+            joined_at=member.joined_at,
+        )
+        for member in members
+    ]
     user_ids = {r.user_id for r in responses}
     if not user_ids:
         return responses
