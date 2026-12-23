@@ -262,7 +262,7 @@ async def _exchange_resource_code(
     if user is None:
         return _oauth_token_error("invalid_grant", "the account is not active")
 
-    from app.auth.authentication_assurance import validate_live_assurance
+    from app.auth.authentication_assurance import mark_session_used, validate_live_assurance
     from app.auth.tenant_login_context import require_client_membership
 
     try:
@@ -296,12 +296,15 @@ async def _exchange_resource_code(
             authentication_assurance=authentication_assurance,
         )
 
-    if client.db_client is not None:
-        client.db_client.last_used_at = datetime.utcnow()
-        try:
-            await db.commit()
-        except Exception as e:
-            _oauth_provider_shared.logger.warning("Failed to update client last_used_at", error=str(e))
+    # Bookkeeping: the code is already spent, so a failed write must not cost
+    # the person their connection. A client without a row has only the session.
+    try:
+        await mark_session_used(db, authentication_assurance)
+        if client.db_client is not None:
+            client.db_client.last_used_at = datetime.utcnow()
+        await db.commit()
+    except Exception as e:
+        _oauth_provider_shared.logger.warning("Failed to record the use of the client and session", error=str(e))
 
     return _resource_token_response(
         resource=resource,
@@ -368,7 +371,7 @@ async def _refresh_resource_token(
     if user is None:
         return _oauth_token_error("invalid_grant", "the account is not active")
 
-    from app.auth.authentication_assurance import validate_live_assurance
+    from app.auth.authentication_assurance import mark_session_used, validate_live_assurance
     from app.auth.tenant_login_context import require_client_membership
 
     try:
@@ -418,6 +421,13 @@ async def _refresh_resource_token(
         family_iat=claims["family_iat"],
         authentication_assurance=authentication_assurance,
     )
+    # Bookkeeping: the presented token is already spent, so a failed write must
+    # not leave the client without its replacement.
+    try:
+        await mark_session_used(db, authentication_assurance)
+        await db.commit()
+    except Exception as e:
+        _oauth_provider_shared.logger.warning("Failed to record the use of the session", error=str(e))
     return _resource_token_response(
         resource=resource,
         subject=str(user.id),

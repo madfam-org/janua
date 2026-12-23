@@ -301,7 +301,7 @@ async def _handle_authorization_code_grant(
     # or whose invitation was revoked since — gets no token.
     await _require_invited_access(user, client, db)
 
-    from app.auth.authentication_assurance import validate_live_assurance
+    from app.auth.authentication_assurance import mark_session_used, validate_live_assurance
     from app.auth.tenant_login_context import require_client_membership
 
     await require_client_membership(db, user, client)
@@ -414,8 +414,9 @@ async def _handle_authorization_code_grant(
             authentication_assurance=authentication_assurance,
         )
 
-    # Update client last_used_at
+    # Update client last_used_at, and record the use of the session
     client.last_used_at = datetime.utcnow()
+    await mark_session_used(db, authentication_assurance)
     await db.commit()
 
     return TokenResponse(
@@ -497,7 +498,7 @@ async def _handle_refresh_token_grant(
     # or whose invitation was revoked since — gets no token.
     await _require_invited_access(user, client, db)
 
-    from app.auth.authentication_assurance import validate_live_assurance
+    from app.auth.authentication_assurance import mark_session_used, validate_live_assurance
     from app.auth.tenant_login_context import require_client_membership
 
     await require_client_membership(db, user, client)
@@ -602,8 +603,9 @@ async def _handle_refresh_token_grant(
         },
     )
 
-    # Update client last_used_at
+    # Update client last_used_at, and record the use of the session
     client.last_used_at = datetime.utcnow()
+    await mark_session_used(db, authentication_assurance)
     await db.commit()
 
     return TokenResponse(

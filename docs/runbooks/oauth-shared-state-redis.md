@@ -420,7 +420,7 @@ its Redis write was lost, and even for paths that only update the row.
 | `DELETE /sessions` | every other session of the caller; the current one (the session of the presented bearer access token) is kept | `user_revoked_all` |
 | `POST /auth/password/change` | every OTHER session of the user, and their current access tokens; the session that changed the password stays signed in | `password_change` |
 | `POST /auth/password/reset`, hosted `POST /auth/reset-password-form` | EVERY session of the user, and their current access tokens; none is kept (the person resetting may be signed in nowhere). Strict: see below | `password_reset` |
-| Session limit (`MAX_SESSIONS_PER_IDENTITY`) at sign-in | the oldest sessions over the limit; that device must sign in again | `session_limit` |
+| Session limit (`MAX_SESSIONS_PER_IDENTITY`) at sign-in | the least recently used live sessions over the limit; that device must sign in again. Signing in and renewing, through `/oauth/token` included, count as use | `session_limit` |
 | `DELETE /sessions/{id}` by its owner | that session | `user_revoked` |
 | `DELETE /sessions/{id}` by a platform admin (`is_admin`) | that session, whoever owns it | `admin_revoked` |
 | Refresh-token reuse detected | the whole family | `family_revoked_security` |

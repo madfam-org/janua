@@ -480,6 +480,48 @@ async def test_mfa_oauth_does_not_loop_and_code_refresh_keep_same_session_proof(
             assert again[key] == claims[key]
 
 
+async def test_a_sign_in_and_a_renewal_both_count_as_use_of_the_session(env, monkeypatch):
+    """The session limit ends the least recently used session, so a client that
+    renews through /oauth/token must not look unused since it signed in."""
+    from datetime import datetime, timedelta
+
+    from app.models import Session as UserSession
+    from app.routers.v1 import oauth_provider
+
+    assert (await _login(env)).status_code == 302
+    code = await _oauth_code(env, monkeypatch)
+    monkeypatch.setattr(oauth_provider_shared, "_verify_pkce", lambda *args: True)
+    async with env.factory() as db:
+        client = (await db.execute(select(OAuthClient))).scalar_one()
+
+        async def last_use_is_now(issue):
+            row = (await db.execute(select(UserSession))).scalar_one()
+            row.last_activity, expires_at = datetime.utcnow() - timedelta(days=2), row.expires_at
+            await db.commit()
+            tokens = await issue()
+            await db.rollback()  # anything the grant did not commit is gone
+            await db.refresh(row)
+            assert datetime.utcnow() - row.last_activity < timedelta(minutes=1)
+            assert row.expires_at == expires_at
+            return tokens
+
+        tokens = await last_use_is_now(
+            lambda: oauth_provider._handle_authorization_code_grant(
+                code,
+                "https://map.test/api/auth/callback",
+                client,
+                "synthetic-verifier",
+                db,
+                env.redis,
+            )
+        )
+        await last_use_is_now(
+            lambda: oauth_provider._handle_refresh_token_grant(
+                tokens.refresh_token, client, db, env.redis
+            )
+        )
+
+
 @pytest.mark.parametrize("requirement", ["organization", "technical-role"])
 async def test_policy_change_between_authorize_and_token_refuses_weak_code(
     env, monkeypatch, requirement
