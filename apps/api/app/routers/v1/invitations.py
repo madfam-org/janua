@@ -79,6 +79,43 @@ async def _accessible_org_ids(db: AsyncSession, user: User) -> set:
     return org_ids
 
 
+# What a reader who does not administer the organization gets in `invite_url`.
+# The field stays a string, as the response schema and the SDK type declare it.
+_NO_LINK = ""
+
+
+async def _administered_org_ids(db: AsyncSession, user: User, org_ids: set) -> set:
+    """Of `org_ids`, the organizations this user owns or administers.
+
+    An invitation is redeemed with its acceptance link, so the link is
+    returned to the people who can issue an invitation: the owner and the
+    active admins of its organization. This is the per-organization test
+    `_require_org_admin_for` applies before a change, answered for several
+    organizations at once.
+    """
+    if not org_ids or not getattr(user, "id", None):
+        return set()
+
+    admin_rows = await db.execute(
+        select(OrganizationMember.organization_id).where(
+            OrganizationMember.organization_id.in_(org_ids),
+            OrganizationMember.user_id == user.id,
+            OrganizationMember.role.in_(["admin", "owner"]),
+            OrganizationMember.status == "active",
+        )
+    )
+    administered = set(admin_rows.scalars().all())
+
+    owned_rows = await db.execute(
+        select(Organization.id).where(
+            Organization.id.in_(org_ids), Organization.owner_id == user.id
+        )
+    )
+    administered.update(owned_rows.scalars().all())
+
+    return administered
+
+
 async def _require_org_admin_for(db: AsyncSession, user: User, organization_id) -> None:
     """Assert the caller administers *this* organization.
 
@@ -114,13 +151,19 @@ async def _require_org_admin_for(db: AsyncSession, user: User, organization_id) 
 
 
 def _to_response(
-    invitation: Invitation, email_status: Optional[InvitationEmailStatus] = None
+    invitation: Invitation,
+    email_status: Optional[InvitationEmailStatus] = None,
+    *,
+    with_link: bool,
 ) -> InvitationResponse:
     """Build the API response from columns that exist.
 
     `role_name`, `invited_by`, `message` and `email_sent` were read here; the
     first two are spelled `role` and `created_by` on the table and the last
     two were not columns at all until this change.
+
+    `with_link` has no default: every caller says whether its reader
+    administers the invitation's organization.
     """
     return InvitationResponse(
         id=str(invitation.id),
@@ -132,7 +175,7 @@ def _to_response(
         message=invitation.message,
         expires_at=invitation.expires_at,
         created_at=invitation.created_at,
-        invite_url=invitation.generate_invite_url(_invite_base_url()),
+        invite_url=(invitation.generate_invite_url(_invite_base_url()) if with_link else _NO_LINK),
         email_sent=(bool(invitation.email_sent) if email_status is None else
                     email_status == InvitationEmailStatus.ACKNOWLEDGED),
         email_status=email_status,
@@ -201,6 +244,9 @@ async def list_invitations(
 ):
     """
     List invitations for organizations the user has access to.
+
+    Each invitation carries its acceptance link for the owner and admins of
+    its organization; for other members `invite_url` is empty.
     """
     org_ids = await _accessible_org_ids(db, current_user)
 
@@ -240,9 +286,13 @@ async def list_invitations(
     )
     invitations = result.scalars().all()
     email_statuses = await InvitationService(db).email_statuses(invitations)
+    administered = await _administered_org_ids(db, current_user, org_ids)
 
     return InvitationListResponse(
-        invitations=[_to_response(inv, email_statuses[inv.id]) for inv in invitations],
+        invitations=[
+            _to_response(inv, email_statuses[inv.id], with_link=inv.organization_id in administered)
+            for inv in invitations
+        ],
         total=total,
         pending_count=pending_count,
         accepted_count=accepted_count,
@@ -272,9 +322,16 @@ async def get_invitation(
 ):
     """
     Get a specific invitation by ID.
+
+    Any member of the organization may read it; the acceptance link is
+    included for the organization's owner and admins.
     """
     invitation = await _load_scoped(db, invitation_id, current_user)
-    return await InvitationService(db).response(invitation)
+    response = await InvitationService(db).response(invitation)
+    administered = await _administered_org_ids(db, current_user, {invitation.organization_id})
+    if invitation.organization_id not in administered:
+        response = response.model_copy(update={"invite_url": _NO_LINK})
+    return response
 
 
 @router.patch("/{invitation_id}", response_model=InvitationResponse)

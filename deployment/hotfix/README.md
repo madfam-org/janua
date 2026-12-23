@@ -53,7 +53,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19c | [Private release 03](janua-api-private-03/README.md) | #919 | `e3bf38b2` | `core/protected_resources.py` | `sha256:a44646f4…` | Private release pin |
 | 19d | [Private release 04](janua-api-private-04/README.md) | API maintenance | Private | One file | `sha256:2d235690…` | Private release pin |
 | 19e | [Private release 05](janua-api-private-05/README.md) | #925 | `6d37d1a7` | `routers/v1/organization_members.py` | `sha256:4aa39fd8…` | Private release pin |
-| 19f | [Private release 06](janua-api-private-06/README.md) | API maintenance | Private | One file | `sha256:8c17e0c0…` | Private release pin |
+| 19f | [Private release 06](janua-api-private-06/README.md) | API maintenance | Private | `routers/v1/invitations.py` | `sha256:8c17e0c0…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -69,7 +69,8 @@ then row 10, then row 14's whole-tree lay, then row 17, for
 `auth/tenant_login_context.py`; row 11, then row 12, for
 `routers/v1/oauth_provider.py`; row 14, then row 15, then row 19 once pinned, for
 `routers/v1/oauth_provider_shared.py`; row 14's whole-tree lay, then row 19e, for
-`routers/v1/organization_members.py`; row 14 lays the whole of `apps/api/app` at
+`routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f, for
+`routers/v1/invitations.py`; row 14 lays the whole of `apps/api/app` at
 its source over row 13, so every file it does not keep at production's copy is
 the source's). The exact replay, in this order, is the step
 "Base image is BASE_SOURCE plus the earlier hotfix files" of
