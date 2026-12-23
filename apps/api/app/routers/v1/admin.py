@@ -459,7 +459,9 @@ async def list_all_users(
 
         sessions_result = await db.execute(
             select(func.count(UserSession.id)).where(
-                UserSession.user_id == user.id, UserSession.revoked_at.is_(None)
+                UserSession.user_id == user.id,
+                UserSession.revoked_at.is_(None),
+                UserSession.expires_at > datetime.utcnow(),
             )
         )
         sessions_count = sessions_result.scalar()

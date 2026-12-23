@@ -30,6 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.redis_circuit_breaker import RedisUnavailableError
 from app.models import Session, User
+from app.services.token_revocation import may_hold_working_token
 from app.services.user_lookup import get_user_by_email
 
 logger = structlog.get_logger()
@@ -198,7 +199,11 @@ class AuthAccountMethods:
         strict: bool = False,
         commit: bool = True,
     ) -> int:
-        """Revoke every live session of a user, optionally keeping one.
+        """Revoke every session of a user that may hold a working token.
+
+        That is every live one, and an expired one for as long as its last
+        access token can last (`token_revocation.may_hold_working_token`).
+        Optionally keeps one.
 
         Used by password change (keeping the session that changed it), by
         password reset (keeping none) and by security events that sign a user
@@ -223,6 +228,7 @@ class AuthAccountMethods:
             and_(
                 Session.user_id == user_id,
                 Session.revoked == False,  # noqa: E712 - SQL expression
+                may_hold_working_token(Session.expires_at),
             )
         )
 
