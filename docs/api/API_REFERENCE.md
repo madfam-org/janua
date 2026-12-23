@@ -487,7 +487,90 @@ DELETE /organizations/{org_id}
 
 ```http
 GET /organizations/{org_id}/members
+GET /organizations/{org_id}/members?include_removed=true
 ```
+
+Readers: the organization's owner, a member whose membership is active, and a
+platform admin. Every refusal is the same `403`, an organization that does not
+exist included.
+
+The list holds the active memberships, oldest first. `include_removed=true`
+adds every other state, so a console can show a suspended or removed account
+apart from the active ones.
+
+**Response:**
+```json
+[
+  {
+    "id": "5b0f6c1e-0000-4000-8000-000000000001",
+    "user_id": "5b0f6c1e-0000-4000-8000-000000000002",
+    "organization_id": "5b0f6c1e-0000-4000-8000-000000000003",
+    "role": "admin",
+    "status": "active",
+    "joined_at": "2026-09-02T12:00:00",
+    "metadata": null,
+    "is_service_account": false
+  }
+]
+```
+
+A row carries ids, the role and the state. It has no name and no email.
+
+### List Invitations
+
+```http
+GET /invitations/?organization_id={org_id}&status=pending
+```
+
+Readers: the owner and the active members of an organization read its
+invitations. Without `organization_id` the list covers every organization the
+caller belongs to; naming one narrows the list and never widens it.
+
+| Query | Meaning |
+|---|---|
+| `organization_id` | One organization of the caller's |
+| `status` | `pending`, `accepted`, `expired` or `revoked` |
+| `email` | Part of the invited address |
+| `skip`, `limit` | Paging; `limit` is 1 to 1000, 100 by default |
+
+**Response:**
+```json
+{
+  "invitations": [
+    {
+      "id": "5b0f6c1e-0000-4000-8000-000000000004",
+      "organization_id": "5b0f6c1e-0000-4000-8000-000000000003",
+      "email": "newmember@example.com",
+      "role": "member",
+      "status": "pending",
+      "invited_by": "5b0f6c1e-0000-4000-8000-000000000002",
+      "message": "Join our team!",
+      "expires_at": "2026-12-29T12:00:00",
+      "created_at": "2026-12-22T12:00:00",
+      "invite_url": "https://app.example.com/invitations/accept?token=...",
+      "email_sent": true,
+      "email_status": "acknowledged"
+    }
+  ],
+  "total": 1,
+  "pending_count": 1,
+  "accepted_count": 0,
+  "expired_count": 0
+}
+```
+
+`invite_url` is the link the invitation is accepted with. It is returned to the
+owner and the active admins of the invitation's organization. Any other member
+reads the same invitation with `"invite_url": ""`.
+
+### Read an Invitation
+
+```http
+GET /invitations/{invitation_id}
+```
+
+The same readers and the same rule for `invite_url` as the list. An invitation
+of an organization the caller does not belong to is a `404`.
 
 ### Invite Member
 
