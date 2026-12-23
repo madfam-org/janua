@@ -91,10 +91,25 @@ def test_the_change_is_janua_860_and_nothing_else():
     assert numstat[:2] == ["18", "4"]
 
 
-def test_the_working_tree_module_is_still_the_source():
-    """A later edit of the module must come with a new row, not ride this one."""
-    source = _git("show", f"{ENV['SOURCE']}:apps/api/app/{MODULE}")
-    assert (ROOT / "apps/api/app" / MODULE).read_text() == source
+def test_a_later_edit_of_the_module_cannot_ride_this_row():
+    """A later edit of the module must come with a new row, not ride this one.
+
+    Row 16 is built and pinned (its record names the digest), so main's module
+    may move on, as row 17's did. What must hold: the workflow still refuses to
+    build when main's code is not SOURCE's (a re-run cannot ship the later edit
+    under this record), and main still announces the token's real lifetime on
+    both grants.
+    """
+    assert _recorded_digest(HOTFIX), "row 16 must be built before main's module moves on"
+    steps = "\n".join(
+        step.get("run", "") for job in WORKFLOW["jobs"].values() for step in job["steps"]
+    )
+    assert 'git diff --quiet "$SOURCE" HEAD -- apps/api/app ||' in steps
+    assert 'git show "$SOURCE:apps/api/app/$MODULE" | cmp - "apps/api/app/$MODULE"' in steps
+
+    now = (ROOT / "apps/api/app" / MODULE).read_text()
+    assert LITERAL not in now
+    assert now.count(HELPER_USE) == 2
 
 
 def test_workflow_is_manual_from_main_and_signs_last():
