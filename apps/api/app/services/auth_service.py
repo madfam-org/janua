@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 import jwt
 import structlog
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -275,13 +275,15 @@ class AuthService(AuthAccountMethods):
         """Create a new session with tokens.
 
         SECURITY: Enforces concurrent session limits to prevent session abuse.
-        When the limit is reached, the oldest session is revoked.
+        When the limit is reached, the live session that has gone longest
+        without use is revoked.
 
         Args:
             invalidate_existing: If True, revoke all existing sessions first
                                 (use for password change, security events)
             enforce_session_limit: If True (default), enforce MAX_SESSIONS_PER_IDENTITY
-                                   by revoking oldest session when limit exceeded
+                                   by revoking the least recently used session
+                                   when the limit is exceeded
         """
         # SECURITY: Invalidate existing sessions if requested (e.g., password change)
         if invalidate_existing:
@@ -290,20 +292,33 @@ class AuthService(AuthAccountMethods):
             # Enforce concurrent session limit
             max_sessions = settings.MAX_SESSIONS_PER_IDENTITY
 
-            # Count active sessions for this user
+            # Only live sessions count, by the same rule as `session_is_live`. A
+            # row that has expired holds no place; counted, one that was in use
+            # until it expired would outrank a live session that was not.
+            #
+            # Least recently used first. Ordering by `created_at` ended the
+            # session that had signed in first however busy it was, so a client
+            # that signs in once and renews (a CLI, an assistant connection)
+            # lost its sign-in to unrelated ones in a browser. Every path that
+            # issues tokens under a session records the use (`mark_session_used`).
             result = await db.execute(
                 select(Session)
                 .where(
                     and_(
                         Session.user_id == user.id,
-                        Session.revoked == False,
+                        Session.revoked.isnot(True),
+                        Session.is_active.isnot(False),
+                        Session.expires_at > datetime.utcnow(),
                     )
                 )
-                .order_by(Session.created_at.asc())
+                .order_by(
+                    func.coalesce(Session.last_activity, Session.created_at).asc(),
+                    Session.created_at.asc(),
+                )
             )
             existing_sessions = result.scalars().all()
 
-            # If at or over limit, revoke oldest sessions
+            # If at or over the limit, revoke the least recently used
             sessions_to_remove = len(existing_sessions) - max_sessions + 1  # +1 for new session
             if sessions_to_remove > 0:
                 # Evicted sessions are revoked like any other: their refresh
@@ -313,7 +328,7 @@ class AuthService(AuthAccountMethods):
                 )
 
                 logger.info(
-                    "Revoked oldest sessions due to limit",
+                    "Revoked least recently used sessions due to limit",
                     user_id=str(user.id),
                     sessions_revoked=sessions_to_remove,
                     max_sessions=max_sessions,

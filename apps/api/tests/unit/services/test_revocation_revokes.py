@@ -38,6 +38,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from app.auth.authentication_assurance import mark_session_used
 from app.config import settings
 from app.core.redis_circuit_breaker import (
     CircuitState,
@@ -215,6 +216,104 @@ class TestSessionLimitEviction:
         assert await AuthService.refresh_tokens(db, oldest_refresh) is None
         assert await AuthService.refresh_tokens(db, second_refresh) is not None
         assert await AuthService.refresh_tokens(db, newest_refresh) is not None
+
+    async def _age(self, db, session, *, signed_in, used):
+        now = datetime.utcnow()
+        session.created_at, session.last_activity = now - signed_in, now - used
+        await db.commit()
+
+    async def test_a_session_in_use_outlives_a_newer_one_that_is_not(
+        self, db, redis, monkeypatch
+    ):
+        # A CLI signs in once and renews for days; a browser signs in after it
+        # and is closed. The next sign-in used to end the CLI's session.
+        monkeypatch.setattr(settings, "MAX_SESSIONS_PER_IDENTITY", 2)
+        user = await _user(db)
+        _, _, cli = await _sign_in(db, user)
+        _, _, browser = await _sign_in(db, user)
+        await self._age(db, cli, signed_in=timedelta(days=3), used=timedelta(days=3))
+        await self._age(db, browser, signed_in=timedelta(days=1), used=timedelta(days=1))
+
+        await mark_session_used(db, {"sid": str(cli.id)})
+        await db.commit()
+        await _sign_in(db, user)
+
+        assert token_revocation.session_is_live(await _row(db, cli.id))
+        assert (await _row(db, browser.id)).revoked_reason == "session_limit"
+
+    async def test_a_session_that_was_never_used_goes_by_when_it_signed_in(
+        self, db, redis, monkeypatch
+    ):
+        monkeypatch.setattr(settings, "MAX_SESSIONS_PER_IDENTITY", 2)
+        user = await _user(db)
+        _, _, older = await _sign_in(db, user)
+        _, _, newer = await _sign_in(db, user)
+        older.created_at, older.last_activity = datetime.utcnow() - timedelta(days=2), None
+        newer.created_at, newer.last_activity = datetime.utcnow() - timedelta(days=1), None
+        await db.commit()
+
+        await _sign_in(db, user)
+
+        assert (await _row(db, older.id)).revoked_reason == "session_limit"
+        assert token_revocation.session_is_live(await _row(db, newer.id))
+
+    @pytest.mark.parametrize("dead", ["expired", "deactivated"])
+    async def test_a_session_that_is_over_holds_no_place(self, db, redis, monkeypatch, dead):
+        # It was in use until it ended, so by last use alone it would outrank
+        # the live session and that one would be signed out instead.
+        monkeypatch.setattr(settings, "MAX_SESSIONS_PER_IDENTITY", 2)
+        user = await _user(db)
+        _, _, over = await _sign_in(db, user)
+        _, _, live = await _sign_in(db, user)
+        await self._age(db, over, signed_in=timedelta(days=7), used=timedelta(minutes=5))
+        await self._age(db, live, signed_in=timedelta(days=2), used=timedelta(days=2))
+        if dead == "expired":
+            over.expires_at = datetime.utcnow() - timedelta(minutes=1)
+        else:
+            over.is_active = False
+        await db.commit()
+
+        await _sign_in(db, user)
+
+        assert token_revocation.session_is_live(await _row(db, live.id))
+
+    async def test_the_limit_itself_still_holds(self, db, redis, monkeypatch):
+        monkeypatch.setattr(settings, "MAX_SESSIONS_PER_IDENTITY", 2)
+        user = await _user(db)
+        for _ in range(5):
+            _, _, session = await _sign_in(db, user)
+            await mark_session_used(db, {"sid": str(session.id)})
+            await db.commit()
+
+        rows = (
+            (await db.execute(select(UserSession).where(UserSession.user_id == user.id)))
+            .scalars()
+            .all()
+        )
+        assert sum(token_revocation.session_is_live(row) for row in rows) == 2
+
+
+class TestMarkSessionUsed:
+    async def test_it_writes_the_last_use_and_nothing_else(self, db, redis):
+        user = await _user(db)
+        _, _, session = await _sign_in(db, user)
+        session.last_activity = datetime.utcnow() - timedelta(days=1)
+        await db.commit()
+        columns = [c.name for c in UserSession.__table__.columns if c.name != "last_activity"]
+        before = {name: getattr(await _row(db, session.id), name) for name in columns}
+
+        await mark_session_used(db, {"sid": str(session.id), "amr": ["pwd"], "auth_time": 1})
+        await db.commit()
+
+        row = await _row(db, session.id)
+        assert datetime.utcnow() - row.last_activity < timedelta(minutes=1)
+        # Not `expires_at` above all: use never lengthens a session.
+        assert {name: getattr(row, name) for name in columns} == before
+
+    async def test_a_grant_without_a_session_writes_nothing(self):
+        db = AsyncMock()
+        await mark_session_used(db, {})
+        db.execute.assert_not_awaited()
 
 
 class TestRevokeSessionById:

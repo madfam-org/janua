@@ -35,6 +35,7 @@ import re
 import secrets
 import time
 import uuid
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
@@ -49,7 +50,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 # Imported at collection time on purpose (see test_redis_strict_operations.py).
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -1945,6 +1946,33 @@ class TestResourceAuthenticationAssurance:
                 assert access_claims[key] == refresh_claims[key] == value
             assert access_claims["aud"] == MAP and "type" not in access_claims
             assert access_claims["iat"] > access_claims["auth_time"]
+
+    async def test_connecting_and_renewing_both_count_as_use_of_the_session(self, env):
+        # The session limit ends the least recently used session. A connection
+        # lives on the session it was made under, so its renewals have to count.
+        # This client has no row of its own: nothing else commits for it.
+        from app.models import Session
+
+        headers, row, _ = await assured_resource_session(env)
+        code, verifier = await resource_code_with_headers(env, headers)
+        long_ago = datetime.utcnow() - timedelta(days=2)
+
+        async def last_use_is_now(issue):
+            async with env.factory() as db:
+                await db.execute(
+                    update(Session).where(Session.id == row.id).values(last_activity=long_ago)
+                )
+                await db.commit()
+            response = await issue()
+            assert response.status_code == 200, response.text
+            async with env.factory() as db:
+                stored = (await db.execute(select(Session).where(Session.id == row.id))).scalar_one()
+            assert datetime.utcnow() - stored.last_activity < timedelta(minutes=1)
+            assert stored.expires_at == row.expires_at
+            return response.json()
+
+        connected = await last_use_is_now(lambda: exchange(env, code, verifier))
+        await last_use_is_now(lambda: refresh(env, connected["refresh_token"]))
 
     @pytest.mark.parametrize("boundary", ["consent", "code", "refresh"])
     async def test_revoked_original_session_cannot_complete_resource_grant(self, env, boundary):

@@ -1,9 +1,10 @@
 """Authentication evidence belongs to a session, never to a refresh event."""
 
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 
 def _epoch(value):
@@ -174,3 +175,28 @@ async def validate_live_assurance(db, user, claims):
     if any(claims.get(key) != stored.get(key) for key in ("amr", "auth_time", "mfa_time")):
         raise HTTPException(401, "Authentication evidence does not match the session")
     return stored
+
+
+async def mark_session_used(db, assurance):
+    """Record that tokens were just issued under this session. The caller commits.
+
+    `assurance` is what `validate_live_assurance` returned for the request, so
+    the session was live a moment ago. The session limit ends the least
+    recently used session; without this, a client that renews through the OAuth
+    endpoints looks unused from the moment it signed in.
+
+    It writes `last_activity` and nothing else: not `expires_at`, so use never
+    lengthens a session, and none of the authentication evidence, which belongs
+    to the sign-in.
+    """
+    from app.models import Session
+
+    sid = assurance.get("sid")
+    if not sid:
+        return
+    await db.execute(
+        update(Session)
+        .where(Session.id == UUID(str(sid)))
+        .values(last_activity=datetime.utcnow())
+        .execution_options(synchronize_session=False)
+    )
