@@ -113,16 +113,20 @@ Authorization: Bearer {access_token}
 | DELETE | `/{org_id}/members/{user_id}` | Remove member | Yes |
 | PUT | `/{org_id}/members/{user_id}/role` | Update member role | Yes |
 
-### Invitations Router (`/api/invitations`)
+### Invitations Router (`/api/v1/invitations`)
 
 | Method | Endpoint | Description | Auth Required |
 |--------|----------|-------------|---------------|
-| POST | `/organizations/{org_id}/invitations` | Create invitation | Yes |
-| GET | `/organizations/{org_id}/invitations` | List invitations | Yes |
-| GET | `/invitations/{invite_id}` | Get invitation details | No |
-| POST | `/invitations/{invite_id}/accept` | Accept invitation | Yes |
-| DELETE | `/invitations/{invite_id}` | Revoke invitation | Yes |
-| POST | `/invitations/{invite_id}/resend` | Resend invitation email | Yes |
+| POST | `/` | Create invitation (organization admin) | Yes |
+| POST | `/bulk` | Create several invitations (organization admin) | Yes |
+| GET | `/` | List invitations of the caller's organizations; `invite_url` is filled for the organization's owner and admins | Yes |
+| GET | `/{invitation_id}` | Get one invitation, with the same rule for `invite_url` | Yes |
+| PATCH | `/{invitation_id}` | Update a pending invitation (organization admin) | Yes |
+| POST | `/{invitation_id}/resend` | Resend invitation email (organization admin) | Yes |
+| DELETE | `/{invitation_id}` | Revoke invitation (organization admin) | Yes |
+| POST | `/accept` | Accept invitation with its token | Optional |
+| GET | `/validate/{token}` | Check a token before accepting | No |
+| POST | `/cleanup` | Mark expired invitations (organization admin) | Yes |
 
 ## Access Control
 
