@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user_for_revocation
 from app.routers.v1.auth import get_current_user
+from app.services import token_revocation
 from app.services.auth_service import AuthService
 
 from ...models import Session as UserSession
@@ -289,6 +290,7 @@ async def revoke_all_sessions(
     query = select(UserSession).where(
         UserSession.user_id == current_user.id,
         *_live_session_filters(),
+        token_revocation.may_hold_working_token(UserSession.expires_at),
     )
     if current_jti:
         # `!=` alone would also drop rows whose access_token_jti is NULL.
@@ -379,10 +381,12 @@ async def get_security_alerts(
     """Get security alerts for sessions"""
     alerts = []
 
-    # Check for sessions from new locations
+    # The sessions the list above shows: an expired one is not active anywhere.
     result = await db.execute(
         select(UserSession).where(
-            UserSession.user_id == current_user.id, UserSession.revoked_at.is_(None)
+            UserSession.user_id == current_user.id,
+            *_live_session_filters(),
+            UserSession.expires_at > datetime.utcnow(),
         )
     )
     sessions = result.scalars().all()

@@ -42,7 +42,7 @@ Writes come in two kinds:
 from __future__ import annotations
 
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
 
 import structlog
@@ -128,6 +128,20 @@ def access_token_ttl() -> int:
 
 def refresh_token_ttl() -> int:
     return int(settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS) * 86400
+
+
+def may_hold_working_token(expires_at: Any) -> Any:
+    """SQL condition: a `sessions` row whose tokens could still be accepted.
+
+    For the paths that end every session of a user. An expired row refreshes
+    nothing, and every access token of it was issued while it was live, so once
+    the access-token lifetime has passed since `expires_at` there is nothing
+    left to revoke. Until then the row is ended like a live one. (With the
+    default lifetimes its tokens are over days earlier; this holds for any.)
+    Rows are never deleted, so without this each of those paths would walk
+    every past session of the account.
+    """
+    return expires_at > datetime.utcnow() - timedelta(seconds=access_token_ttl())
 
 
 async def _write(

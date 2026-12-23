@@ -303,11 +303,13 @@ async def revoke_all_sessions(
 
     from app.core.jwt_manager import jwt_manager
     from app.models import Session
+    from app.services import token_revocation
 
     query = select(Session).where(
         and_(
             Session.user_id == current_user.id,
             Session.is_active == True,
+            token_revocation.may_hold_working_token(Session.expires_at),
         )
     )
 
