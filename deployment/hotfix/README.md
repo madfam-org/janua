@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:8c17e0c01c2094b78dad026bb9a409dad641720f9f9270dde36552785f3d8aa4`
-([private release 06](janua-api-private-06/README.md), based on private release 05).
+is `ghcr.io/madfam-org/janua-release@sha256:566e6310ee02e4fc0d9d227083142c8cdf88ada90c1b03c92dc2de3c70866ebb`
+([private release 07](janua-api-private-07/README.md), based on private release 06).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -54,6 +54,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19d | [Private release 04](janua-api-private-04/README.md) | API maintenance | Private | One file | `sha256:2d235690…` | Private release pin |
 | 19e | [Private release 05](janua-api-private-05/README.md) | #925 | `6d37d1a7` | `routers/v1/organization_members.py` | `sha256:4aa39fd8…` | Private release pin |
 | 19f | [Private release 06](janua-api-private-06/README.md) | API maintenance | Private | `routers/v1/invitations.py` | `sha256:8c17e0c0…` | Private release pin |
+| 19g | [Private release 07](janua-api-private-07/README.md) | #931 | `c0a913e8` | `services/auth_service.py`, `auth/authentication_assurance.py`, `routers/v1/oauth_provider_grants.py`, `routers/v1/oauth_provider_resource_tokens.py` | `sha256:566e6310…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -70,7 +71,10 @@ then row 10, then row 14's whole-tree lay, then row 17, for
 `routers/v1/oauth_provider.py`; row 14, then row 15, then row 19 once pinned, for
 `routers/v1/oauth_provider_shared.py`; row 14's whole-tree lay, then row 19e, for
 `routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f, for
-`routers/v1/invitations.py`; row 14 lays the whole of `apps/api/app` at
+`routers/v1/invitations.py`; row 14's whole-tree lay, then row 19g, for
+`services/auth_service.py`, `auth/authentication_assurance.py` and
+`routers/v1/oauth_provider_resource_tokens.py`; row 16, then row 19g, for
+`routers/v1/oauth_provider_grants.py`; row 14 lays the whole of `apps/api/app` at
 its source over row 13, so every file it does not keep at production's copy is
 the source's). The exact replay, in this order, is the step
 "Base image is BASE_SOURCE plus the earlier hotfix files" of
