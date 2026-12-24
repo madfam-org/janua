@@ -6,6 +6,10 @@ and being an admin of *some* organization does not authorize acting on *this*
 one. Every endpoint below binds the caller to the ``org_id`` in the path before
 touching a row.
 
+Selva's office is where these guests go and where administrators invite them, so
+the endpoints take the sign-in Selva holds for a person besides Janua's own; see
+``get_invite_manager``.
+
 The invite token is a bearer credential: it is returned exactly once, in the
 response to ``POST``. List responses expose only a short prefix, enough to tell
 two invites apart in a UI, never enough to use one.
@@ -19,18 +23,24 @@ from datetime import UTC, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.database_manager import get_db
-from app.dependencies import get_current_user
-from app.models import GuestInvite, Organization, OrganizationMember, User
+from app.core.jwt_manager import jwt_manager
+from app.core.redis import ResilientRedisClient, get_redis
+from app.dependencies import get_current_user, security
+from app.models import GuestInvite, Organization, OrganizationMember, User, UserStatus
 
 #: Characters of the token surfaced in list responses. Enough to disambiguate
 #: two invites in an admin UI, far too few to replay one.
 TOKEN_PREFIX_LEN = 8
+
+#: The audience of the sign-ins Selva's office holds.
+SELVA_AUDIENCE = "selva-office"
 
 router = APIRouter(
     prefix="/organizations/{org_id}/guest-invites",
@@ -105,6 +115,53 @@ def _invite_to_response(invite: GuestInvite) -> GuestInviteResponse:
     )
 
 
+async def get_invite_manager(
+    org_id: str,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+    db: AsyncSession = Depends(get_db),
+    redis: ResilientRedisClient = Depends(get_redis),
+) -> User:
+    """The person asking, from a Janua sign-in or from a Selva one.
+
+    A Selva sign-in is an access token with Selva's audience. It counts here for
+    an active person only, never for a machine, and only for the organization it
+    was issued for. Signature, issuer, expiry and revocation are checked as for
+    every other token, and 503 is the answer when Redis cannot tell whether it
+    was revoked. Anything else goes to ``get_current_user``, whose answer is
+    unchanged.
+
+    This says who is asking. ``_require_org_admin_for`` still decides whether
+    they administer the organization.
+    """
+    token = credentials.credentials
+    claims = await jwt_manager.verify_unrevoked_token(token, audience=SELVA_AUDIENCE, redis=redis)
+    if claims is None:
+        return await get_current_user(credentials, db, redis)
+
+    subject = str(claims.get("sub") or "")
+    if (
+        claims.get("token_use") == "client_credentials"
+        or claims.get("actor_type") == "service_account"
+        or claims.get("is_service_account") is True
+        or subject.startswith("service-account:")
+    ):
+        raise HTTPException(status_code=403, detail="Human authentication required")
+    try:
+        user_id = uuid.UUID(subject)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid token subject") from None
+
+    if str(claims.get("org_id") or "").lower() != org_id.lower():
+        raise HTTPException(status_code=404, detail="Guest invite not found")
+
+    user = (
+        await db.execute(select(User).where(User.id == user_id, User.status == UserStatus.ACTIVE))
+    ).scalar_one_or_none()
+    if user is None or user.is_service_account:
+        raise HTTPException(status_code=401, detail="User not found")
+    return user
+
+
 async def _require_org_admin_for(db: AsyncSession, user: User, org_id: uuid.UUID) -> None:
     """Assert the caller administers *this* organization.
 
@@ -155,7 +212,7 @@ async def create_guest_invite(
     org_id: str,
     body: CreateGuestInviteRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_invite_manager),
 ) -> GuestInviteResponse:
     """Create a new guest invite link.
 
@@ -197,7 +254,7 @@ async def create_guest_invite(
 async def list_guest_invites(
     org_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_invite_manager),
 ) -> GuestInviteListResponse:
     """List guest invites for an organization.
 
@@ -230,7 +287,7 @@ async def revoke_guest_invite(
     org_id: str,
     invite_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_invite_manager),
 ) -> None:
     """Revoke a guest invite link.
 

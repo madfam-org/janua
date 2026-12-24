@@ -1,8 +1,9 @@
 """Guest access token endpoint.
 
 Issues short-lived JWT tokens with the ``guest`` role for unauthenticated
-users.  Tokens can be obtained either with an invite link token or by
-specifying an ``org_id`` directly (rate-limited more aggressively).
+users, in exchange for an invitation an organization's administrator created
+(``guest_invites.py``). The invitation is what admits a guest, and it alone
+names the organization: a caller never chooses one.
 """
 
 from __future__ import annotations
@@ -31,7 +32,6 @@ router = APIRouter(prefix="/auth/guest", tags=["guest-access"])
 
 class GuestTokenRequest(BaseModel):
     display_name: Optional[str] = Field(default=None, max_length=50)
-    org_id: Optional[str] = None
     invite_token: Optional[str] = None
     ttl_hours: Optional[int] = Field(default=None, ge=1, le=24)
 
@@ -122,11 +122,10 @@ async def create_guest_token(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> GuestTokenResponse:
-    """Issue a guest access token.
+    """Exchange an invitation for a guest access token.
 
-    Two modes:
-    1. **Invite token** — validate a ``GuestInvite``, extract org, increment use count.
-    2. **Direct org_id** — validate the org exists (rate-limited more aggressively).
+    Without an invitation the answer is the same 403 whatever else the request
+    names, so it tells nothing about which organizations exist.
     """
     if not settings.ENABLE_GUEST_ACCESS:
         raise HTTPException(
@@ -136,63 +135,40 @@ async def create_guest_token(
 
     display_name = (body.display_name or "Guest").strip()[:50] or "Guest"
     ttl_hours = min(body.ttl_hours or settings.GUEST_DEFAULT_TTL_HOURS, settings.GUEST_MAX_TTL_HOURS)
-    org_id: str | None = None
 
-    if body.invite_token:
-        # -- Mode 1: Validate invite token ------------------------------------
-        result = await db.execute(
-            select(GuestInvite).where(GuestInvite.token == body.invite_token)
-        )
-        invite = result.scalar_one_or_none()
-
-        if invite is None or invite.revoked:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Invalid or revoked invite",
-            )
-        if _is_expired(invite.expires_at):
-            raise HTTPException(
-                status_code=status.HTTP_410_GONE,
-                detail="Invite has expired",
-            )
-        if invite.max_uses > 0 and invite.use_count >= invite.max_uses:
-            raise HTTPException(
-                status_code=status.HTTP_410_GONE,
-                detail="Invite has reached maximum uses",
-            )
-
-        invite.use_count += 1
-        await db.flush()
-
-        org_id = str(invite.organization_id)
-        if invite.guest_ttl_hours:
-            ttl_hours = min(ttl_hours, invite.guest_ttl_hours)
-
-    elif body.org_id:
-        # -- Mode 2: Direct org_id -------------------------------------------
-        try:
-            org_uuid = uuid.UUID(body.org_id)
-        except ValueError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid org_id",
-            ) from exc
-
-        org_result = await db.execute(
-            select(Organization).where(Organization.id == org_uuid)
-        )
-        org = org_result.scalar_one_or_none()
-        if org is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Organization not found",
-            )
-        org_id = str(org.id)
-    else:
+    if not body.invite_token:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Either invite_token or org_id is required",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An invitation is required",
         )
+
+    result = await db.execute(
+        select(GuestInvite).where(GuestInvite.token == body.invite_token)
+    )
+    invite = result.scalar_one_or_none()
+
+    if invite is None or invite.revoked:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invalid or revoked invite",
+        )
+    if _is_expired(invite.expires_at):
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Invite has expired",
+        )
+    if invite.max_uses > 0 and invite.use_count >= invite.max_uses:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail="Invite has reached maximum uses",
+        )
+
+    invite.use_count += 1
+    await db.flush()
+
+    org_id = str(invite.organization_id)
+    if invite.guest_ttl_hours:
+        ttl_hours = min(ttl_hours, invite.guest_ttl_hours)
 
     guest_id = f"guest-{uuid.uuid4()}"
     access_token, expires_at = _mint_guest_jwt(guest_id, display_name, org_id, ttl_hours)
