@@ -56,7 +56,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19f | [Private release 06](janua-api-private-06/README.md) | API maintenance | Private | `routers/v1/invitations.py` | `sha256:8c17e0c0…` | Private release pin |
 | 19g | [Private release 07](janua-api-private-07/README.md) | #931 | `c0a913e8` | `services/auth_service.py`, `auth/authentication_assurance.py`, `routers/v1/oauth_provider_grants.py`, `routers/v1/oauth_provider_resource_tokens.py` | `sha256:566e6310…` | Private release pin |
 | 19h | [Private release 08](janua-api-private-08/README.md) | #933 | `c5de0189`; `routers/v1/admin.py` is production's copy with #933's hunk | `services/token_revocation.py`, `services/auth_account_methods.py`, `routers/v1/sessions.py`, `routers/v1/devices.py`, `routers/v1/admin.py` | `sha256:6a02da29…` | Private release pin |
-| 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | two files, named here once published | `sha256:d4c45393…` | Private release pin |
+| 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | `routers/v1/guest.py`, `routers/v1/guest_invites.py` | `sha256:d4c45393…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -78,7 +78,9 @@ then row 10, then row 14's whole-tree lay, then row 17, for
 `routers/v1/oauth_provider_resource_tokens.py`; row 16, then row 19g, for
 `routers/v1/oauth_provider_grants.py`; row 14's whole-tree lay, then row 19h, for
 `services/token_revocation.py`, `services/auth_account_methods.py`,
-`routers/v1/sessions.py`, `routers/v1/devices.py` and `routers/v1/admin.py`; row 14 lays the whole of `apps/api/app` at
+`routers/v1/sessions.py`, `routers/v1/devices.py` and `routers/v1/admin.py`; row 14's
+whole-tree lay, then row 19i, for `routers/v1/guest.py` and
+`routers/v1/guest_invites.py`; row 14 lays the whole of `apps/api/app` at
 its source over row 13, so every file it does not keep at production's copy is
 the source's). The exact replay, in this order, is the step
 "Base image is BASE_SOURCE plus the earlier hotfix files" of
