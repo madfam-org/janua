@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:6a02da29c054b985484e38e690ba65f1fb5b85caefcc74795c303a9ce97b5e21`
-([private release 08](janua-api-private-08/README.md), based on private release 07).
+is `ghcr.io/madfam-org/janua-release@sha256:d4c4539305b9bb7793efe3690e45fb7e3dd5ca32f086da5d012e270d0a130882`
+([private release 09](janua-api-private-09/README.md), based on private release 08).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -56,6 +56,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19f | [Private release 06](janua-api-private-06/README.md) | API maintenance | Private | `routers/v1/invitations.py` | `sha256:8c17e0c0…` | Private release pin |
 | 19g | [Private release 07](janua-api-private-07/README.md) | #931 | `c0a913e8` | `services/auth_service.py`, `auth/authentication_assurance.py`, `routers/v1/oauth_provider_grants.py`, `routers/v1/oauth_provider_resource_tokens.py` | `sha256:566e6310…` | Private release pin |
 | 19h | [Private release 08](janua-api-private-08/README.md) | #933 | `c5de0189`; `routers/v1/admin.py` is production's copy with #933's hunk | `services/token_revocation.py`, `services/auth_account_methods.py`, `routers/v1/sessions.py`, `routers/v1/devices.py`, `routers/v1/admin.py` | `sha256:6a02da29…` | Private release pin |
+| 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | two files, named here once published | `sha256:d4c45393…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
