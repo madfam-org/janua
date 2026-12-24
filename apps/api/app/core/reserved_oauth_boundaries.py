@@ -118,7 +118,9 @@ ECOSYSTEM_SERVICE_AUDIENCES: frozenset[str] = frozenset(
 #: ``SERVICE_SCOPE_PREFIXES``), whatever the token's ``org_id``: whoever holds
 #: one reads or writes MADFAM's own CFDI, contracts and client records. The
 #: list mirrors karafiel ``core/plan_permissions.py`` plus ``cfdi:issue``
-#: (``integrations/zavlo_webhook.py``).
+#: (``integrations/zavlo_webhook.py``). ``karafiel-contracts:read`` opens one
+#: read-only tool on Karafiel's native MCP, ``contract_totals``: counts by state
+#: and the day of the newest signature (karafiel#512).
 KARAFIEL_SCOPES: frozenset[str] = frozenset(
     {
         "cfdi:issue",
@@ -129,6 +131,7 @@ KARAFIEL_SCOPES: frozenset[str] = frozenset(
         "fiscal:invoice",
         "fiscal:csf-intake",
         "familia:documents",
+        "karafiel-contracts:read",
     }
 )
 
