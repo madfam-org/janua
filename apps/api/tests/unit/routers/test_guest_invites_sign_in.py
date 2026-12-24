@@ -133,7 +133,8 @@ async def test_a_selva_sign_in_manages_its_organizations_invitations(world):
     assert [invite["label"] for invite in listed.json()["invites"]] == ["Lobby"]
 
     invite_url = f"{invites_url(world.first.id)}/{created.json()['id']}"
-    assert (await world.client.delete(invite_url, headers=headers)).status_code == 204
+    revoked = await world.client.delete(invite_url, headers=headers)
+    assert revoked.status_code == 204, revoked.text
 
     listed = await world.client.get(invites_url(world.first.id), headers=headers)
     assert [invite["revoked"] for invite in listed.json()["invites"]] == [True]
