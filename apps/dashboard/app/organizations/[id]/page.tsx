@@ -40,6 +40,7 @@ import {
   FileText,
 } from 'lucide-react'
 import { januaClient } from '@/lib/janua-client'
+import { errorStatus } from '@/lib/app-roles-api'
 import { AdministeredApps } from '@/components/organizations/administered-apps'
 
 interface Organization {
@@ -49,6 +50,7 @@ interface Organization {
   description?: string
   logo_url?: string
   owner_id: string
+  owner?: { id: string; email?: string }
   members_count?: number
   created_at: string
   updated_at?: string
@@ -58,7 +60,8 @@ interface Organization {
 interface Member {
   id: string
   user_id: string
-  email: string
+  // The API lists memberships, not people: name and email may be absent.
+  email?: string
   first_name?: string
   last_name?: string
   role: string
@@ -73,6 +76,42 @@ interface OrgRole {
   permissions: string[]
   is_default?: boolean
   created_at: string
+}
+
+const ORG_ROLES = [
+  { value: 'viewer', label: 'Viewer' },
+  { value: 'member', label: 'Member' },
+  { value: 'admin', label: 'Admin' },
+]
+
+function describeMember(member: Member, org: Organization) {
+  const name = [member.first_name, member.last_name].filter(Boolean).join(' ')
+  const ownerEmail = member.user_id === org.owner_id ? org.owner?.email : undefined
+  return name || member.email || ownerEmail || `Member ${member.user_id.slice(0, 8)}`
+}
+
+/** What a member's role can be set to, their present one included even if it is not on the list. */
+function roleOptions(current: string, custom: OrgRole[]) {
+  const options = [...ORG_ROLES]
+  for (const value of [...custom.map((role) => role.name), current]) {
+    if (!options.some((option) => option.value === value)) options.push({ value, label: value })
+  }
+  return options
+}
+
+// The SDK does not surface janua's error envelope text, so a failure is
+// explained from its status code, as on the app roles page.
+function roleChangeFailure(err: unknown): string {
+  switch (errorStatus(err)) {
+    case 400:
+      return 'That role cannot be set here. The owner’s role changes only when ownership is transferred.'
+    case 403:
+      return 'Not allowed. Owners and admins can change roles, up to their own.'
+    case 404:
+      return 'That person is not an active member of this organization.'
+    default:
+      return 'The role was not changed. Try again in a moment.'
+  }
 }
 
 export default function OrganizationDetailPage() {
@@ -120,6 +159,7 @@ function OrganizationDetailContent() {
   // Role change state
   const [roleChangeUserId, setRoleChangeUserId] = useState<string | null>(null)
   const [roleChangeValue, setRoleChangeValue] = useState('')
+  const [roleNotice, setRoleNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
 
   // Danger zone state
   const [deleteConfirmation, setDeleteConfirmation] = useState('')
@@ -131,7 +171,8 @@ function OrganizationDetailContent() {
       setError(null)
 
       const orgData = await januaClient.organizations.getOrganization(orgId) as unknown as Organization
-      setOrg(orgData)
+      // The API names the owner as `owner`; this page reads `owner_id`.
+      setOrg({ ...orgData, owner_id: orgData.owner_id ?? orgData.owner?.id ?? '' })
 
       // Initialize settings form
       setEditName(orgData.name || '')
@@ -190,16 +231,23 @@ function OrganizationDetailContent() {
     }
   }
 
-  const handleChangeRole = async (userId: string, newRole: string) => {
+  const handleChangeRole = async (userId: string, newRole: string, displayName: string) => {
     setActionLoading(`role-${userId}`)
+    setRoleNotice(null)
     try {
       await januaClient.organizations.updateMemberRole(orgId, userId, newRole as any)
+
+      setRoleNotice({
+        tone: 'ok',
+        text: `${displayName} now has the role ${newRole}. Apps see it at their next sign-in or token refresh.`,
+      })
 
       setRoleChangeUserId(null)
       setRoleChangeValue('')
       await fetchMembers()
     } catch (err) {
       console.error('Failed to change role:', err)
+      setRoleNotice({ tone: 'error', text: roleChangeFailure(err) })
     } finally {
       setActionLoading(null)
     }
@@ -489,15 +537,26 @@ function OrganizationDetailContent() {
                 </div>
               )}
 
+              {roleNotice && (
+                <div
+                  role={roleNotice.tone === 'ok' ? 'status' : 'alert'}
+                  className={
+                    roleNotice.tone === 'ok'
+                      ? 'mb-4 rounded-md border border-green-500/40 bg-green-500/10 px-4 py-3 text-sm'
+                      : 'border-destructive/40 bg-destructive/10 text-destructive mb-4 rounded-md border px-4 py-3 text-sm'
+                  }
+                >
+                  {roleNotice.text}
+                </div>
+              )}
+
               {/* Members List */}
               {members.length === 0 ? (
                 <p className="text-muted-foreground py-8 text-center">No members found</p>
               ) : (
                 <div className="space-y-3">
                   {members.map((member) => {
-                    const displayName =
-                      [member.first_name, member.last_name].filter(Boolean).join(' ') ||
-                      member.email
+                    const displayName = describeMember(member, org)
                     const isOwner = member.user_id === org.owner_id
 
                     return (
@@ -518,7 +577,7 @@ function OrganizationDetailContent() {
                               )}
                             </div>
                             <div className="text-muted-foreground text-xs">
-                              {member.email} | Joined{' '}
+                              {member.email && `${member.email} | `}Joined{' '}
                               {new Date(member.joined_at).toLocaleDateString()}
                             </div>
                           </div>
@@ -534,11 +593,9 @@ function OrganizationDetailContent() {
                                 className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-8 rounded-md border px-2 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                                 aria-label={`Change role for ${displayName}`}
                               >
-                                <option value="member">Member</option>
-                                <option value="admin">Admin</option>
-                                {roles.map((role) => (
-                                  <option key={role.id} value={role.name}>
-                                    {role.name}
+                                {roleOptions(member.role, roles).map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
                                   </option>
                                 ))}
                               </select>
@@ -546,9 +603,13 @@ function OrganizationDetailContent() {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() =>
-                                  handleChangeRole(member.user_id, roleChangeValue)
+                                  handleChangeRole(member.user_id, roleChangeValue, displayName)
                                 }
-                                disabled={actionLoading === `role-${member.user_id}`}
+                                disabled={
+                                  roleChangeValue === member.role ||
+                                  actionLoading === `role-${member.user_id}`
+                                }
+                                aria-label="Save role"
                               >
                                 {actionLoading === `role-${member.user_id}` ? (
                                   <Loader2 className="size-3 animate-spin" />
@@ -563,6 +624,7 @@ function OrganizationDetailContent() {
                                   setRoleChangeUserId(null)
                                   setRoleChangeValue('')
                                 }}
+                                aria-label="Cancel role change"
                               >
                                 <X className="size-3" />
                               </Button>
@@ -575,8 +637,10 @@ function OrganizationDetailContent() {
                               onClick={() => {
                                 setRoleChangeUserId(member.user_id)
                                 setRoleChangeValue(member.role)
+                                setRoleNotice(null)
                               }}
                               disabled={isOwner}
+                              aria-label={`Role of ${displayName}: ${member.role}`}
                             >
                               {member.role}
                               {!isOwner && <ChevronDown className="ml-1 size-3" />}
