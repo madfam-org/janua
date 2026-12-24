@@ -5,7 +5,7 @@
 Janua is a self-hosted authentication platform providing complete identity management. The FastAPI backend exposes 318+ REST endpoints across 38 router modules. Authentication supports email/password, OAuth (8 providers), SAML 2.0 SSO, WebAuthn/Passkeys, magic links, and TOTP MFA. Enterprise features include multi-tenancy, RBAC, SCIM 2.0, webhooks, and compliance tooling (GDPR, SOC2, HIPAA, CCPA).
 
 Base URL: https://api.janua.dev
-OpenAPI Docs: https://api.janua.dev/docs
+OpenAPI specification: https://api.janua.dev/openapi.json
 Documentation: https://docs.janua.dev
 GitHub: https://github.com/madfam-org/janua
 

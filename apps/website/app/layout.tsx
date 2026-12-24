@@ -33,7 +33,8 @@ export const metadata = {
         url: 'https://janua.dev/og-image.png',
         width: 1200,
         height: 630,
-        alt: 'Janua - Edge-Fast Identity Platform'
+        type: 'image/png',
+        alt: 'Janua: self-hosted identity platform. A gatehouse with its door open.'
       }
     ],
     locale: 'en_US',
@@ -43,7 +44,15 @@ export const metadata = {
     card: 'summary_large_image',
     title: 'Janua - Edge-Fast Identity Platform',
     description: 'Secure substrate for identity. Edge-fast verification with full control.',
-    images: ['https://janua.dev/og-image.png']
+    images: [
+      {
+        url: 'https://janua.dev/og-image.png',
+        width: 1200,
+        height: 630,
+        type: 'image/png',
+        alt: 'Janua: self-hosted identity platform. A gatehouse with its door open.'
+      }
+    ]
   },
   robots: {
     index: true,

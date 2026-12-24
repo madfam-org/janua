@@ -13,27 +13,18 @@ Janua provides complete identity management — email/password, OAuth social log
 
 ## Getting Started
 
-- [Quick Start](https://docs.janua.dev/guides/quick-start): Get Janua running in 5 minutes
+- [Quick Start](https://docs.janua.dev/getting-started/quick-start): Get Janua running in 5 minutes
 - [Documentation](https://docs.janua.dev): Complete developer documentation
 - [GitHub](https://github.com/madfam-org/janua): Source code, issues, contributions
 - [Demo](https://janua.dev/demo): Live auth component playground
-- [API Reference](https://api.janua.dev/docs): Interactive OpenAPI documentation
+- [API Reference](https://api.janua.dev/openapi.json): OpenAPI specification (JSON)
 
 ## SDKs
 
-- [React SDK](https://docs.janua.dev/sdks/react): Hooks and components for React apps
-- [Next.js SDK](https://docs.janua.dev/sdks/nextjs): App Router middleware and server components
-- [Vue SDK](https://docs.janua.dev/sdks/vue): Vue 3 composables
-- [TypeScript SDK](https://docs.janua.dev/sdks/typescript): Core type-safe API client
-- [Python SDK](https://docs.janua.dev/sdks/python): Async/sync Python clients
-- [Go SDK](https://docs.janua.dev/sdks/go): Go service integration
-- [Flutter SDK](https://docs.janua.dev/sdks/flutter): iOS/Android/Web mobile SDK
-- [React Native SDK](https://docs.janua.dev/sdks/react-native): Cross-platform mobile SDK
+- [Next.js SDK](https://docs.janua.dev/guides/frameworks/nextjs): App Router middleware and server components
 
 ## Migration
 
-- [Auth0 Migration Tool](https://docs.janua.dev/migration/auth0): Automated user export/import with zero-downtime strategy
-- [Cloud to Self-Hosted](https://docs.janua.dev/migration/cloud-to-self-hosted): Migration from managed auth services
 - [Cost Savings Calculator](https://janua.dev/#pricing): Compare costs vs Auth0/Okta
 
 ## Support
@@ -42,11 +33,3 @@ Janua provides complete identity management — email/password, OAuth social log
 - [GitHub Issues](https://github.com/madfam-org/janua/issues): Bug reports and feature requests
 - [Security](mailto:security@madfam.io): Responsible disclosure for security issues
 - [Contributing](https://github.com/madfam-org/janua/blob/main/CONTRIBUTING.md): Contribution guide
-
-## Optional
-
-- [Enterprise SSO](https://docs.janua.dev/enterprise/sso): SAML 2.0 integration guide
-- [SCIM Provisioning](https://docs.janua.dev/guides/scim): Automated user provisioning
-- [Compliance](https://docs.janua.dev/guides/compliance): GDPR, SOC2, HIPAA, CCPA features
-- [White Labeling](https://docs.janua.dev/guides/white-label): Custom branding and domains
-- [Roadmap](https://docs.janua.dev/roadmap): Future development plans
