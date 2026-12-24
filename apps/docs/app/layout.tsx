@@ -8,6 +8,7 @@ import '@/styles/tokens.css';
 const inter = Inter({ subsets: ['latin'] });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://docs.janua.dev'),
   title: 'Janua Documentation',
   description: 'Complete documentation for the Janua identity platform',
   openGraph: {
