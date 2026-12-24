@@ -6,7 +6,13 @@ import uuid
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
+import pytest
+import pytest_asyncio
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -51,13 +57,13 @@ def _make_org(name: str = "Test Org", org_id: uuid.UUID | None = None) -> MagicM
 class TestGuestTokenEndpoint:
     """Tests for the guest token issuance endpoint."""
 
-    def test_requires_invite_or_org_id(self):
-        """Endpoint rejects requests with neither invite_token nor org_id."""
+    def test_requires_an_invitation(self):
+        """Endpoint refuses a request without an invitation."""
         from app.main import app
 
         client = TestClient(app, raise_server_exceptions=False)
         resp = client.post("/api/v1/auth/guest", json={"display_name": "Test"})
-        assert resp.status_code in (400, 422)
+        assert resp.status_code == 403
 
     @patch("app.routers.v1.guest.settings")
     def test_guest_access_disabled(self, mock_settings):
@@ -71,6 +77,95 @@ class TestGuestTokenEndpoint:
             json={"invite_token": "some-token"},
         )
         assert resp.status_code == 403
+
+
+@pytest_asyncio.fixture
+async def guest_world():
+    """The real app on an in-memory database: two organizations, and one open
+    invitation to the first."""
+    from app.core.database_manager import get_db
+    from app.main import app
+    from app.models import Base, GuestInvite, Organization, User
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    tables = [model.__table__ for model in (User, Organization, GuestInvite)]
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all, tables=tables)
+    sessions = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    first, second, admin = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with sessions() as session:
+        session.add_all(
+            [
+                User(id=admin, email=f"{admin}@example.test"),
+                Organization(id=first, name="First", slug=str(first)),
+                Organization(id=second, name="Second", slug=str(second)),
+            ]
+        )
+        await session.flush()
+        session.add(GuestInvite(organization_id=first, created_by=admin, token="open", max_uses=1))
+        await session.commit()
+
+    async def override_get_db():
+        async with sessions() as session:
+            yield session
+            await session.commit()
+
+    previous = dict(app.dependency_overrides)
+    app.dependency_overrides[get_db] = override_get_db
+
+    async def uses() -> int:
+        async with sessions() as session:
+            return (await session.execute(select(GuestInvite.use_count))).scalar_one()
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client, str(first), str(second), uses
+
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(previous)
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_only_an_invitation_admits_a_guest(guest_world):
+    """Whatever a request names, without an invitation the answer is one and the
+    same, so it neither admits anybody nor says which organizations exist."""
+    client, first, second, uses = guest_world
+    refusals = [
+        await client.post("/api/v1/auth/guest", json=body)
+        for body in (
+            {},
+            {"org_id": first},
+            {"org_id": second, "display_name": "Ana"},
+            {"org_id": str(uuid.uuid4())},
+            {"org_id": "not-an-id"},
+            {"org_id": first, "invite_token": ""},
+        )
+    ]
+    assert {r.status_code for r in refusals} == {403}
+    # ``request_id`` and ``timestamp`` differ on every answer.
+    assert {r.json()["error"]["message"] for r in refusals} == {"An invitation is required"}
+    assert await uses() == 0
+
+
+@pytest.mark.asyncio
+async def test_the_invitation_decides_the_organization(guest_world):
+    client, first, second, uses = guest_world
+    joined = await client.post(
+        "/api/v1/auth/guest", json={"invite_token": "open", "org_id": second}
+    )
+    assert joined.status_code == 200
+    assert joined.json()["org_id"] == first
+    assert await uses() == 1
+
+    again = await client.post("/api/v1/auth/guest", json={"invite_token": "open"})
+    assert again.status_code == 410
+    assert await uses() == 1
 
 
 class TestInviteValidation:

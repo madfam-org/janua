@@ -28,9 +28,9 @@ from app.config import settings
 from app.core.database_manager import get_db as get_db_manager
 from app.core.redis import get_redis
 from app.database import get_db
-from app.dependencies import get_current_user
 from app.main import app
 from app.models import Base, GuestInvite, Organization, OrganizationMember, User
+from app.routers.v1.guest_invites import get_invite_manager
 
 
 def _invites_url(org_id: str) -> str:
@@ -46,7 +46,7 @@ async def guest_invite_env():
     """SQLite-backed app client, a session factory, and a settable caller.
 
     Yields ``(client, session_factory, actors)``. ``actors["current"]`` selects
-    which ``User`` ``get_current_user`` returns, so a single client can act as
+    which ``User`` ``get_invite_manager`` returns, so a single client can act as
     different callers across a test.
     """
     engine = create_async_engine(
@@ -69,13 +69,13 @@ async def guest_invite_env():
 
     actors: dict = {"current": None}
 
-    async def override_get_current_user():
+    async def override_get_invite_manager():
         return actors["current"]
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_db_manager] = override_get_db
     app.dependency_overrides[get_redis] = lambda: redis
-    app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_invite_manager] = override_get_invite_manager
 
     # Tests that exercise the mint path flip this; restore it so the flag does
     # not leak into the rest of the suite.
