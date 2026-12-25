@@ -22,6 +22,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { fetchInvitations as apiFetchInvitations, sendInvitation, resendInvitation as apiResendInvitation, revokeInvitation as apiRevokeInvitation, type InvitationInfo } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 type Invitation = InvitationInfo
 
@@ -181,14 +182,14 @@ export default function InvitationsPage() {
   }
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return parseApiDate(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
     })
   }
 
-  const isExpired = (expiresAt: string) => new Date(expiresAt) < new Date()
+  const isExpired = (expiresAt: string) => parseApiDate(expiresAt) < new Date()
 
   const filteredInvitations = invitations.filter((inv) => {
     if (statusFilter === 'all') return true

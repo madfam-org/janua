@@ -575,15 +575,14 @@ detail is here.
   `client.users.revokeAllSessions()`, which calls `DELETE /api/v1/sessions/`),
   and the two-argument `client.users.revokeSession(userId, sessionId)` calls
   `/api/v1/users/{id}/sessions/{id}`, which does not exist either.
-- **Dashboard Sessions page.** `apps/dashboard/components/sessions/session-list.tsx`
-  reads `.items` from `januaClient.sessions.listSessions()`, but
-  `GET /api/v1/sessions/` answers `{"sessions": [...], "total": n}`, so the list
-  fails with `sessionList.map is not a function` and shows its error state
-  (reproduced in jsdom with the API's response shape). Its "revoke all" button
-  calls `client.sessions.revokeAllSessions()`, the missing route above.
-  `client.sessions.getCurrentSession()` and `client.sessions.refresh()` also
-  call routes the API does not serve (`/api/v1/sessions/current`,
-  `/api/v1/sessions/refresh`).
+- **Dashboard sessions lists (closed 2026-12-24).** Both lists
+  (`components/sessions/session-list.tsx` and the profile's Sessions tab) use
+  `client.users.listSessions()`, `revokeSession()` and `revokeAllSessions()`.
+  Still open in the SDK: `client.sessions.listSessions()` calls `/api/v1/sessions`,
+  which the API redirects to `/api/v1/sessions/` on an `http://` address (a
+  browser blocks it), and `client.sessions.getCurrentSession()` and
+  `client.sessions.refresh()` call routes the API does not serve
+  (`/api/v1/sessions/current`, `/api/v1/sessions/refresh`).
 - **Passkey verify errors.** A failed passkey verification returns the
   WebAuthn library's message in `detail`. Return a fixed message and log the
   exception.

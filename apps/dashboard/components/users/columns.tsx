@@ -29,6 +29,7 @@ import {
 import type { User, UserAction } from './types'
 import { StatusBadge } from './status-badge'
 import { RoleBadge } from './role-badge'
+import { parseApiDate } from '@/lib/dates'
 
 export const columns: ColumnDef<User>[] = [
   {
@@ -136,7 +137,7 @@ export const columns: ColumnDef<User>[] = [
       if (!lastSignIn) return <span className="text-muted-foreground text-sm">Never</span>
       return (
         <span className="text-sm">
-          {new Date(lastSignIn).toLocaleDateString()}
+          {parseApiDate(lastSignIn).toLocaleDateString()}
         </span>
       )
     },

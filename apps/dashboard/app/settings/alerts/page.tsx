@@ -35,6 +35,7 @@ import {
   toggleRule,
 } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
+import { parseApiDate } from '@/lib/dates'
 
 interface Alert {
   id: string
@@ -372,7 +373,7 @@ export default function AlertsPage() {
                         </div>
                         <p className="text-muted-foreground mt-1 text-sm">{alert.message}</p>
                         <p className="text-muted-foreground mt-1 text-xs">
-                          {new Date(alert.created_at).toLocaleString()}
+                          {parseApiDate(alert.created_at).toLocaleString()}
                         </p>
                       </div>
                     </div>

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react'
 import { listRoles, listSystemRoles, listPermissions, createRole, updateRole, deleteRole } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
+import { parseApiDate } from '@/lib/dates'
 
 interface Role {
   id: string
@@ -522,7 +523,7 @@ export default function RolesPage() {
                             </p>
                           )}
                           <div className="text-muted-foreground mt-1 text-sm">
-                            Created {new Date(role.created_at).toLocaleDateString()}
+                            Created {parseApiDate(role.created_at).toLocaleDateString()}
                           </div>
                           <div className="mt-2 flex flex-wrap gap-1">
                             {role.permissions.slice(0, 5).map((perm) => (

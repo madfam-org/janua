@@ -47,6 +47,7 @@ import {
   type OAuthClientSecretInfo,
 } from '@/lib/api'
 import { CodeSnippets } from '@/components/oauth/code-snippets'
+import { parseApiDate } from '@/lib/dates'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -671,10 +672,10 @@ function SecretStatusPanel({
                   )}
                 </td>
                 <td className="text-muted-foreground px-3 py-2 text-xs">
-                  {new Date(secret.created_at).toLocaleDateString()}
+                  {parseApiDate(secret.created_at).toLocaleDateString()}
                 </td>
                 <td className="text-muted-foreground px-3 py-2 text-xs">
-                  {secret.expires_at ? new Date(secret.expires_at).toLocaleString() : '—'}
+                  {secret.expires_at ? parseApiDate(secret.expires_at).toLocaleString() : '—'}
                 </td>
                 <td className="px-3 py-2 text-right">
                   {!secret.is_primary && (
@@ -845,12 +846,12 @@ function ClientDetailDialog({
           <div className="text-muted-foreground grid grid-cols-2 gap-4 text-sm">
             <div>
               <span className="block text-xs uppercase">Created</span>
-              {new Date(client.created_at).toLocaleString()}
+              {parseApiDate(client.created_at).toLocaleString()}
             </div>
             {client.updated_at && (
               <div>
                 <span className="block text-xs uppercase">Updated</span>
-                {new Date(client.updated_at).toLocaleString()}
+                {parseApiDate(client.updated_at).toLocaleString()}
               </div>
             )}
           </div>
@@ -1053,7 +1054,7 @@ function RotateResultDialog({
               Copy the new secret before closing this dialog.
               {result.grace_period_hours > 0 && (
                 <> Old secrets will remain valid until{' '}
-                  <strong>{new Date(result.old_secrets_expire_at).toLocaleString()}</strong>
+                  <strong>{parseApiDate(result.old_secrets_expire_at).toLocaleString()}</strong>
                   {' '}({result.grace_period_hours}h grace period).
                 </>
               )}
@@ -1082,7 +1083,7 @@ function RotateResultDialog({
           {result.grace_period_hours > 0 && (
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
               <Clock className="size-4" />
-              Grace period expires: {new Date(result.old_secrets_expire_at).toLocaleString()}
+              Grace period expires: {parseApiDate(result.old_secrets_expire_at).toLocaleString()}
             </div>
           )}
 
@@ -1425,7 +1426,7 @@ export default function OAuthClientsPage() {
                             </>
                           )}
                           <span className="mx-2">&middot;</span>
-                          Created {new Date(client.created_at).toLocaleDateString()}
+                          Created {parseApiDate(client.created_at).toLocaleDateString()}
                         </div>
                         <div className="mt-2 flex flex-wrap gap-1">
                           {client.grant_types.map((gt) => (

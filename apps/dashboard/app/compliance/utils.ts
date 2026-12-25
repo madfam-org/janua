@@ -1,7 +1,9 @@
+import { parseApiDate } from '@/lib/dates'
+
 // Compliance utilities
 
 export function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString('en-US', {
+  return parseApiDate(dateString).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { Button } from '@janua/ui'
 import { MoreHorizontal, Search, Filter, Download, Loader2, AlertCircle } from 'lucide-react'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 interface Identity {
   id: string
@@ -76,7 +77,7 @@ export function IdentityList() {
         } else {
           // Update last sign in if this is a more recent signin action
           const existing = userMap.get(log.user_id)!
-          if (log.action === 'signin' && new Date(log.created_at) > new Date(existing.createdAt)) {
+          if (log.action === 'signin' && parseApiDate(log.created_at) > parseApiDate(existing.createdAt)) {
             existing.lastSignIn = formatTimeAgo(log.created_at)
           }
           // Add auth methods if not already present
@@ -96,7 +97,7 @@ export function IdentityList() {
   }
 
   const formatTimeAgo = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     const now = new Date()
     const diffMs = now.getTime() - date.getTime()
     const diffMins = Math.floor(diffMs / 60000)

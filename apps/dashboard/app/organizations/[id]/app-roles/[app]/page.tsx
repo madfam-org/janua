@@ -21,6 +21,7 @@ import {
   type AppRoleMember,
   type DelegatedAppRoleList,
 } from '@/lib/app-roles-api'
+import { parseApiDate } from '@/lib/dates'
 
 const ADMIN_ROLE = 'admin'
 const ROLE_SHAPE = /^[^\s:]{1,64}$/
@@ -330,7 +331,7 @@ export default function AppRolesAdminPage() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{label}</p>
                       <p className="text-muted-foreground text-xs">
-                        {g.granted_at ? `Granted ${new Date(g.granted_at).toLocaleString()}` : 'Granted'}
+                        {g.granted_at ? `Granted ${parseApiDate(g.granted_at).toLocaleString()}` : 'Granted'}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">

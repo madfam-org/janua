@@ -7,6 +7,10 @@
 // jest.MockedFunction). packages/ui is on vitest because its files import from
 // 'vitest'. Neither set can adopt the other's runner without rewriting the test
 // files, so the split is deliberate.
+// The API sends UTC times without a zone. Tests run west of Greenwich so that
+// reading one as local time gives a wrong answer here, not only for users.
+process.env.TZ = 'America/Mexico_City'
+
 const createNextAppJestConfig = require('../../jest.next-app')
 
 module.exports = createNextAppJestConfig({

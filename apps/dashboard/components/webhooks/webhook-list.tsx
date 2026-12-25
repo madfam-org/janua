@@ -21,6 +21,7 @@ import {
 import { januaClient } from '@/lib/janua-client'
 import { WebhookForm } from './webhook-form'
 import { WebhookDeliveries } from './webhook-deliveries'
+import { parseApiDate } from '@/lib/dates'
 
 interface WebhookEndpoint {
   id: string
@@ -127,7 +128,7 @@ export function WebhookList() {
   }
 
   const formatDateTime = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',

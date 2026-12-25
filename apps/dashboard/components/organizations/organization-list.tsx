@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { Button } from '@janua/ui'
 import { MoreHorizontal, Search, Plus, Building2, Users, Loader2, AlertCircle, RefreshCw } from 'lucide-react'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 interface Organization {
   id: string
@@ -102,7 +103,7 @@ export function OrganizationList() {
 
   const formatDate = (dateString: string): string => {
     try {
-      return new Date(dateString).toLocaleDateString('en-US', {
+      return parseApiDate(dateString).toLocaleDateString('en-US', {
         year: 'numeric',
         month: 'short',
         day: 'numeric'

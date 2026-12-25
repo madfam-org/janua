@@ -6,7 +6,7 @@ import ProfilePage from './page'
 jest.mock('@/lib/janua-client', () => ({
   januaClient: {
     auth: { getCurrentUser: jest.fn() },
-    sessions: { listSessions: jest.fn() },
+    users: { listSessions: jest.fn(), revokeSession: jest.fn(), revokeAllSessions: jest.fn() },
     signOut: jest.fn(),
   },
 }))
@@ -43,7 +43,7 @@ beforeEach(() => {
   januaClient.auth.getCurrentUser.mockResolvedValue({
     id: 'synthetic-user', email: 'member@example.invalid', mfa_enabled: true,
   })
-  januaClient.sessions.listSessions.mockResolvedValue({ sessions: [], total: 0 })
+  januaClient.users.listSessions.mockResolvedValue({ data: [], total: 0 })
   januaClient.signOut.mockResolvedValue(undefined)
   disableMfa.mockResolvedValue({ message: 'MFA disabled' })
   listPasskeys.mockResolvedValue([])
@@ -109,5 +109,50 @@ describe('MFA disable confirmation', () => {
     fireEvent.click(form.submit)
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/login?reason=mfa_disabled'))
     expect(clearAuthCookie).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('sessions tab', () => {
+  /** A time as the API sends it: UTC, with no zone. */
+  const hoursAgo = (hours: number) =>
+    new Date(Date.now() - hours * 3_600_000).toISOString().replace('Z', '')
+
+  const session = (id: string, browser: string, hours: number, isCurrent: boolean) => ({
+    id, browser, os: 'macOS', device_type: 'desktop', device_name: null, user_agent: 'test agent',
+    ip_address: '192.0.2.10', created_at: hoursAgo(72), last_activity_at: hoursAgo(hours),
+    expires_at: hoursAgo(-24), is_current: isCurrent, revoked: false,
+  })
+
+  async function openSessions() {
+    render(<ProfilePage />)
+    const tab = await screen.findByRole('tab', { name: 'Sessions' })
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false })
+    fireEvent.click(tab)
+  }
+
+  it('lists the sessions with their last activity and can end the others', async () => {
+    januaClient.users.listSessions.mockResolvedValue({
+      data: [session('current', 'Chrome', 0, true), session('other', 'Firefox', 5, false)], total: 2,
+    })
+    januaClient.users.revokeAllSessions.mockResolvedValue({ revoked_count: 1 })
+    jest.spyOn(window, 'confirm').mockReturnValue(true)
+
+    await openSessions()
+    expect(await screen.findByText('Firefox on macOS')).toBeInTheDocument()
+    expect(screen.getByText(/Last active 5h ago/)).toBeInTheDocument()
+    expect(screen.getByText('Current Session')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign Out All Others' }))
+    expect(await screen.findByText('All other sessions revoked')).toBeInTheDocument()
+    expect(januaClient.users.revokeAllSessions).toHaveBeenCalledTimes(1)
+  })
+
+  it('says the list could not be read instead of showing none', async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {})
+    januaClient.users.listSessions.mockRejectedValue(new Error('Network request failed'))
+
+    await openSessions()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your sessions could not be loaded')
+    expect(screen.queryByText('No active sessions found')).not.toBeInTheDocument()
   })
 })

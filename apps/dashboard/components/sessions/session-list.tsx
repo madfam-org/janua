@@ -22,6 +22,7 @@ import {
 } from '@janua/ui'
 import { Input } from '@janua/ui'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 interface Session {
   id: string
@@ -48,6 +49,7 @@ export function SessionList() {
   const [sessions, setSessions] = useState<Session[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [revokeError, setRevokeError] = useState<string | null>(null)
   const [revokingId, setRevokingId] = useState<string | null>(null)
   const [revokingAll, setRevokingAll] = useState(false)
 
@@ -56,8 +58,9 @@ export function SessionList() {
       setLoading(true)
       setError(null)
 
-      const data = await januaClient.sessions.listSessions()
-      const sessionList = (data as any).items || data || []
+      // `users`, not `sessions`: the API serves this list at `/sessions/`, and
+      // `client.sessions` calls `/sessions`, a redirect the browser blocks.
+      const { data: sessionList } = await januaClient.users.listSessions()
 
       // Normalize session data
       const normalized: Session[] = sessionList.map((s: any) => ({
@@ -71,7 +74,7 @@ export function SessionList() {
         location: s.location,
         user_agent: s.user_agent,
         created_at: s.created_at,
-        last_active_at: s.last_active_at || s.lastActiveAt || s.created_at,
+        last_active_at: s.last_activity_at || s.created_at,
         expires_at: s.expires_at,
         is_current: s.is_current || s.isCurrent || false,
         status: s.status || 'active',
@@ -93,10 +96,12 @@ export function SessionList() {
   const revokeSession = async (sessionId: string) => {
     try {
       setRevokingId(sessionId)
-      await januaClient.sessions.revokeSession(sessionId)
+      setRevokeError(null)
+      await januaClient.users.revokeSession(sessionId)
       await fetchSessions()
     } catch (err) {
       console.error('Failed to revoke session:', err)
+      setRevokeError('Could not revoke that session. Refresh the list and try again.')
     } finally {
       setRevokingId(null)
     }
@@ -105,10 +110,12 @@ export function SessionList() {
   const revokeAllSessions = async () => {
     try {
       setRevokingAll(true)
-      await januaClient.sessions.revokeAllSessions()
+      setRevokeError(null)
+      await januaClient.users.revokeAllSessions()
       await fetchSessions()
     } catch (err) {
       console.error('Failed to revoke all sessions:', err)
+      setRevokeError('Could not revoke the other sessions. Try again.')
     } finally {
       setRevokingAll(false)
     }
@@ -195,6 +202,15 @@ export function SessionList() {
           </Button>
         </div>
       </div>
+
+      {revokeError && (
+        <div
+          role="alert"
+          className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-4 py-3 text-sm"
+        >
+          {revokeError}
+        </div>
+      )}
 
       {/* Session Table */}
       <div className="rounded-md border">
@@ -347,7 +363,7 @@ function parseOS(userAgent?: string): string {
 }
 
 function formatTimeAgo(dateString: string): string {
-  const date = new Date(dateString)
+  const date = parseApiDate(dateString)
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)

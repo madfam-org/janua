@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { listAuditLogs, exportAuditLogs } from '@/lib/api'
 import { AuditStream } from '@/components/audit/audit-stream'
+import { parseApiDate } from '@/lib/dates'
 
 // Schema matches the canonical /api/v1/audit-logs response (also consumed by the
 // dashboard "Audit" tab via components/audit/audit-list.tsx).
@@ -132,7 +133,7 @@ export default function AuditLogsPage() {
   }
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',
