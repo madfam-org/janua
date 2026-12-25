@@ -57,8 +57,11 @@ import {
   listDevices,
   trustDevice,
   revokeDevice,
+  type PasskeyInfo,
+  type TrustedDevice,
 } from '@/lib/api'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 // ---------------------------------------------------------------------------
 // Type definitions
@@ -94,27 +97,6 @@ interface UserSession {
   expires_at: string
   is_current: boolean
   revoked: boolean
-}
-
-interface Passkey {
-  id: string
-  name: string
-  credential_id: string
-  created_at: string
-  last_used_at: string | null
-  aaguid: string | null
-}
-
-interface TrustedDevice {
-  id: string
-  device_name: string
-  os: string | null
-  browser: string | null
-  location: string | null
-  ip_address: string | null
-  trusted_at: string
-  last_used_at: string | null
-  is_current: boolean
 }
 
 interface MfaSetupResponse {
@@ -235,8 +217,9 @@ export default function ProfilePage() {
   const [disableMfaCode, setDisableMfaCode] = useState('')
 
   // Passkey state
-  const [passkeys, setPasskeys] = useState<Passkey[]>([])
+  const [passkeys, setPasskeys] = useState<PasskeyInfo[]>([])
   const [passkeysLoading, setPasskeysLoading] = useState(false)
+  const [passkeysFailed, setPasskeysFailed] = useState(false)
   const [registeringPasskey, setRegisteringPasskey] = useState(false)
   const [passkeyName, setPasskeyName] = useState('')
   const [showPasskeyNameInput, setShowPasskeyNameInput] = useState(false)
@@ -251,6 +234,7 @@ export default function ProfilePage() {
   // Device state
   const [devices, setDevices] = useState<TrustedDevice[]>([])
   const [devicesLoading, setDevicesLoading] = useState(false)
+  const [devicesFailed, setDevicesFailed] = useState(false)
   const [trustingDevice, setTrustingDevice] = useState(false)
   const [revokingDevice, setRevokingDevice] = useState<string | null>(null)
 
@@ -327,11 +311,12 @@ export default function ProfilePage() {
 
   const fetchPasskeys = useCallback(async () => {
     setPasskeysLoading(true)
+    setPasskeysFailed(false)
     try {
-      const data = await listPasskeys()
-      setPasskeys(Array.isArray(data) ? data : (data as any).passkeys || [])
+      setPasskeys(await listPasskeys())
     } catch (err) {
       console.error('Failed to fetch passkeys:', err)
+      setPasskeysFailed(true)
     } finally {
       setPasskeysLoading(false)
     }
@@ -339,11 +324,12 @@ export default function ProfilePage() {
 
   const fetchDevices = useCallback(async () => {
     setDevicesLoading(true)
+    setDevicesFailed(false)
     try {
-      const data = await listDevices()
-      setDevices(Array.isArray(data) ? data : (data as any).devices || [])
+      setDevices(await listDevices())
     } catch (err) {
       console.error('Failed to fetch devices:', err)
+      setDevicesFailed(true)
     } finally {
       setDevicesLoading(false)
     }
@@ -1443,6 +1429,8 @@ export default function ProfilePage() {
                       Loading passkeys...
                     </span>
                   </div>
+                ) : passkeysFailed ? (
+                  <LoadFailed what="Your passkeys" onRetry={fetchPasskeys} />
                 ) : passkeys.length === 0 ? (
                   <div className="text-muted-foreground py-8 text-center">
                     <Fingerprint className="mx-auto mb-2 size-8 opacity-40" />
@@ -1455,12 +1443,12 @@ export default function ProfilePage() {
                   passkeys.map((passkey) => (
                     <div
                       key={passkey.id}
-                      className="flex items-center justify-between rounded-lg border p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
                     >
                       <div className="flex items-center space-x-3">
                         <KeyRound className="text-muted-foreground size-5" />
                         <div>
-                          <p className="font-medium">{passkey.name}</p>
+                          <p className="font-medium">{passkey.name || 'Unnamed passkey'}</p>
                           <div className="text-muted-foreground flex items-center gap-3 text-xs">
                             <span className="flex items-center gap-1">
                               <Calendar className="size-3" />
@@ -1836,7 +1824,7 @@ export default function ProfilePage() {
           <TabsContent value="devices" className="space-y-6">
             <Card>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <CardTitle className="flex items-center space-x-2">
                       <Smartphone className="size-5" />
@@ -1884,6 +1872,8 @@ export default function ProfilePage() {
                       Loading devices...
                     </span>
                   </div>
+                ) : devicesFailed ? (
+                  <LoadFailed what="Your trusted devices" onRetry={fetchDevices} />
                 ) : devices.length === 0 ? (
                   <div className="text-muted-foreground py-8 text-center">
                     <Smartphone className="mx-auto mb-2 size-8 opacity-40" />
@@ -1896,28 +1886,22 @@ export default function ProfilePage() {
                   devices.map((device) => (
                     <div
                       key={device.id}
-                      className={`flex items-center justify-between rounded-lg border p-4 ${
-                        device.is_current
+                      className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 ${
+                        device.is_current_device
                           ? 'border-primary/30 bg-primary/5'
                           : ''
                       }`}
                     >
                       <div className="flex items-center space-x-4">
                         <div className="text-muted-foreground">
-                          {getDeviceIcon(
-                            device.os?.toLowerCase().includes('android') ||
-                              device.os?.toLowerCase().includes('ios')
-                              ? 'mobile'
-                              : null,
-                            device.browser,
-                          )}
+                          {getDeviceIcon(null, device.device_name)}
                         </div>
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="font-medium">
                               {device.device_name}
                             </span>
-                            {device.is_current && (
+                            {device.is_current_device && (
                               <Badge variant="default" className="text-xs">
                                 Current Device
                               </Badge>
@@ -1931,29 +1915,22 @@ export default function ProfilePage() {
                             </Badge>
                           </div>
                           <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-xs">
-                            {device.os && (
-                              <span className="flex items-center gap-1">
-                                <Monitor className="size-3" />
-                                {device.os}
-                                {device.browser ? ` / ${device.browser}` : ''}
-                              </span>
-                            )}
-                            {device.location && (
+                            {device.last_location && (
                               <span className="flex items-center gap-1">
                                 <MapPin className="size-3" />
-                                {device.location}
+                                {device.last_location}
                               </span>
                             )}
-                            {device.ip_address && (
+                            {device.last_ip_address && (
                               <span className="flex items-center gap-1">
                                 <Globe className="size-3" />
-                                {device.ip_address}
+                                {device.last_ip_address}
                               </span>
                             )}
                             <span className="flex items-center gap-1">
                               <ShieldCheck className="size-3" />
                               Trusted{' '}
-                              {formatRelativeTime(device.trusted_at)}
+                              {formatRelativeTime(device.created_at)}
                             </span>
                             {device.last_used_at && (
                               <span className="flex items-center gap-1">

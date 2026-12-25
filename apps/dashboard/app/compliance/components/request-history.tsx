@@ -7,13 +7,15 @@ import { Badge } from '@janua/ui'
 import type { DataSubjectRequest } from '../types'
 import { STATUS_CONFIG, REQUEST_TYPES } from '../constants'
 import { formatDate } from '../utils'
+import { LoadFailed } from '@/components/load-failed'
 
 interface RequestHistoryProps {
   requests: DataSubjectRequest[]
+  failed: boolean
   onRefresh: () => void
 }
 
-export function RequestHistory({ requests, onRefresh }: RequestHistoryProps) {
+export function RequestHistory({ requests, failed, onRefresh }: RequestHistoryProps) {
   return (
     <Card>
       <CardHeader>
@@ -28,7 +30,9 @@ export function RequestHistory({ requests, onRefresh }: RequestHistoryProps) {
         </div>
       </CardHeader>
       <CardContent>
-        {requests.length === 0 ? (
+        {failed ? (
+          <LoadFailed what="Your data requests" onRetry={onRefresh} />
+        ) : requests.length === 0 ? (
           <div className="text-muted-foreground py-8 text-center">
             <FileText className="mx-auto mb-4 size-12 opacity-50" />
             <p>No data requests submitted yet</p>

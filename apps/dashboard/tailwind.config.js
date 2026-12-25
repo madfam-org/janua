@@ -75,6 +75,13 @@ module.exports = {
           foreground: 'hsl(var(--info-foreground))',
         },
       },
+      // One red cannot serve as both: dark enough to carry white text, it is
+      // unreadable as text on the dark background. `text-destructive` takes this.
+      textColor: {
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive-text))',
+        },
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',

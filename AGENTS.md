@@ -369,8 +369,8 @@ GET    /api/v1/health/ready        # Readiness probe: reports Redis/DB, gates on
 
 GET    /api/v1/users               # List users (admin)
 POST   /api/v1/admin/users         # Create user directly (admin; Supabase createUser parity)
-GET    /api/v1/organizations       # List organizations
-POST   /api/v1/organizations       # Create organization
+GET    /api/v1/organizations/      # List organizations
+POST   /api/v1/organizations/      # Create organization
 GET    /api/v1/auth/organization/new  # Hosted: a signed-in person with no organization creates one, then returns to a registered redirect URI (V14)
 ```
 

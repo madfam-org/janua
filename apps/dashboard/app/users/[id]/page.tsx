@@ -40,6 +40,7 @@ import { StatusBadge } from '@/components/users/status-badge'
 import { RoleBadge } from '@/components/users/role-badge'
 import type { UserStatus, UserRole } from '@/components/users/types'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 interface UserDetail {
   id: string
@@ -110,6 +111,8 @@ function UserDetailContent() {
   const [user, setUser] = useState<UserDetail | null>(null)
   const [sessions, setSessions] = useState<SessionInfo[]>([])
   const [organizations, setOrganizations] = useState<OrgMembership[]>([])
+  const [sessionsFailed, setSessionsFailed] = useState(false)
+  const [organizationsFailed, setOrganizationsFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
@@ -130,22 +133,26 @@ function UserDetailContent() {
   }, [userId])
 
   const fetchSessions = useCallback(async () => {
+    setSessionsFailed(false)
     try {
       const data = await getUserSessions(userId) as unknown as SessionInfo[] | { items: SessionInfo[] }
       const items = Array.isArray(data) ? data : (data as { items: SessionInfo[] }).items || []
       setSessions(items)
-    } catch {
-      // Sessions fetch is optional
+    } catch (err) {
+      console.error('Failed to fetch sessions:', err)
+      setSessionsFailed(true)
     }
   }, [userId])
 
   const fetchOrganizations = useCallback(async () => {
+    setOrganizationsFailed(false)
     try {
       const data = await getUserOrganizations(userId) as unknown as OrgMembership[] | { items: OrgMembership[] }
       const items = Array.isArray(data) ? data : (data as { items: OrgMembership[] }).items || []
       setOrganizations(items)
-    } catch {
-      // Orgs fetch is optional
+    } catch (err) {
+      console.error('Failed to fetch organizations:', err)
+      setOrganizationsFailed(true)
     }
   }, [userId])
 
@@ -294,8 +301,8 @@ function UserDetailContent() {
       <Tabs defaultValue={initialTab}>
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
-          <TabsTrigger value="sessions">Sessions ({sessions.length})</TabsTrigger>
-          <TabsTrigger value="organizations">Organizations ({organizations.length})</TabsTrigger>
+          <TabsTrigger value="sessions">Sessions{sessionsFailed ? '' : ` (${sessions.length})`}</TabsTrigger>
+          <TabsTrigger value="organizations">Organizations{organizationsFailed ? '' : ` (${organizations.length})`}</TabsTrigger>
           <TabsTrigger value="security">Security</TabsTrigger>
           <TabsTrigger value="audit">Audit Trail</TabsTrigger>
         </TabsList>
@@ -344,12 +351,12 @@ function UserDetailContent() {
                 <InfoRow
                   icon={<Building2 className="size-4" />}
                   label="Organizations"
-                  value={String(user.organizations_count || organizations.length || 0)}
+                  value={String(user.organizations_count || (organizationsFailed ? '—' : organizations.length))}
                 />
                 <InfoRow
                   icon={<Key className="size-4" />}
                   label="Active Sessions"
-                  value={String(user.sessions_count || sessions.length || 0)}
+                  value={String(user.sessions_count || (sessionsFailed ? '—' : sessions.length))}
                 />
               </CardContent>
             </Card>
@@ -377,7 +384,9 @@ function UserDetailContent() {
               <CardDescription>Sessions currently active for this user.</CardDescription>
             </CardHeader>
             <CardContent>
-              {sessions.length === 0 ? (
+              {sessionsFailed ? (
+                <LoadFailed what="This person's sessions" onRetry={fetchSessions} />
+              ) : sessions.length === 0 ? (
                 <p className="text-muted-foreground py-8 text-center">No active sessions</p>
               ) : (
                 <div className="space-y-3">
@@ -424,7 +433,9 @@ function UserDetailContent() {
               <CardDescription>Organizations this user belongs to.</CardDescription>
             </CardHeader>
             <CardContent>
-              {organizations.length === 0 ? (
+              {organizationsFailed ? (
+                <LoadFailed what="This person's organizations" onRetry={fetchOrganizations} />
+              ) : organizations.length === 0 ? (
                 <p className="text-muted-foreground py-8 text-center">Not a member of any organization</p>
               ) : (
                 <div className="space-y-3">

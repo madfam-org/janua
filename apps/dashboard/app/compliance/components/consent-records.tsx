@@ -6,13 +6,16 @@ import { Button } from '@janua/ui'
 import { Badge } from '@janua/ui'
 import type { ConsentRecord } from '../types'
 import { formatDate } from '../utils'
+import { LoadFailed } from '@/components/load-failed'
 
 interface ConsentRecordsProps {
   consents: ConsentRecord[]
+  failed: boolean
+  onRetry: () => void
   onWithdraw: (consent: ConsentRecord) => void
 }
 
-export function ConsentRecords({ consents, onWithdraw }: ConsentRecordsProps) {
+export function ConsentRecords({ consents, failed, onRetry, onWithdraw }: ConsentRecordsProps) {
   return (
     <Card>
       <CardHeader>
@@ -20,7 +23,9 @@ export function ConsentRecords({ consents, onWithdraw }: ConsentRecordsProps) {
         <CardDescription>View and manage your consent preferences for data processing purposes</CardDescription>
       </CardHeader>
       <CardContent>
-        {consents.length === 0 ? (
+        {failed ? (
+          <LoadFailed what="Your consent records" onRetry={onRetry} />
+        ) : consents.length === 0 ? (
           <div className="text-muted-foreground py-8 text-center">
             <Shield className="mx-auto mb-4 size-12 opacity-50" />
             <p>No consent records found</p>
