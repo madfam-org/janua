@@ -19,7 +19,8 @@ import UserDetailPage from './[id]/page'
 
 const { api } = jest.requireMock('@/lib/janua-client')
 
-// Twenty rows of menus take a while to draw on a busy machine.
+// These render whole pages, which can take seconds on a busy machine.
+jest.setTimeout(20_000)
 configure({ asyncUtilTimeout: 5000 })
 
 /** UserAdminResponse in apps/api/app/routers/v1/admin.py */

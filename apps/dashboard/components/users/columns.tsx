@@ -66,9 +66,15 @@ export const columns: ColumnDef<User>[] = [
     cell: ({ row }) => {
       const user = row.original
       return (
-        <Link href={`/users/${user.id}`} className="flex flex-col text-left hover:underline">
-          <span className="font-medium">{displayName(user)}</span>
-          <span className="text-muted-foreground text-sm">{user.email}</span>
+        <Link
+          href={`/users/${user.id}`}
+          title={user.email}
+          className="flex max-w-64 flex-col text-left hover:underline"
+        >
+          <span className="truncate font-medium">{displayName(user)}</span>
+          {displayName(user) !== user.email && (
+            <span className="text-muted-foreground truncate text-sm">{user.email}</span>
+          )}
         </Link>
       )
     },
