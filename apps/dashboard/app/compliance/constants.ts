@@ -1,8 +1,7 @@
-import { CheckCircle2, Clock, XCircle } from 'lucide-react'
-import type { DataSubjectRightType } from './types'
+import type { DataRequestType } from '@/lib/api'
 
 export const REQUEST_TYPES: Array<{
-  value: DataSubjectRightType
+  value: DataRequestType
   label: string
   description: string
   gdprArticle: string
@@ -45,25 +44,7 @@ export const REQUEST_TYPES: Array<{
   },
 ]
 
-export const STATUS_CONFIG = {
-  pending: { icon: Clock, color: 'text-yellow-600 dark:text-yellow-400', badge: 'secondary' as const, label: 'Pending' },
-  approved: { icon: CheckCircle2, color: 'text-primary', badge: 'default' as const, label: 'Approved' },
-  completed: { icon: CheckCircle2, color: 'text-green-600 dark:text-green-400', badge: 'default' as const, label: 'Completed' },
-  rejected: { icon: XCircle, color: 'text-destructive', badge: 'destructive' as const, label: 'Rejected' },
-}
-
-export const DEFAULT_PRIVACY_PREFERENCES = {
-  analytics: false,
-  marketing: false,
-  third_party_sharing: false,
-  profile_visibility: 'organization' as const,
-  email_notifications: true,
-  activity_tracking: false,
-  cookie_consent: false,
-}
-
 export const PROFILE_VISIBILITY_OPTIONS = [
   { value: 'public', label: 'Public', description: 'Anyone can view' },
-  { value: 'organization', label: 'Organization Only', description: 'Only org members' },
   { value: 'private', label: 'Private', description: 'Only you' },
 ]

@@ -2,140 +2,137 @@
 
 import { useState, useEffect } from 'react'
 import { Card, CardContent } from '@janua/ui'
-import { Badge } from '@janua/ui'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@janua/ui'
 import Link from 'next/link'
-import { FileCheck, ArrowLeft, Shield, Settings, FileText, Loader2, AlertCircle } from 'lucide-react'
-import { getDataSubjectRequests, getConsents, createDataSubjectRequest, getPrivacySettings, updatePrivacySettings, withdrawConsent } from '@/lib/api'
-import { januaClient } from '@/lib/janua-client'
+import {
+  FileCheck,
+  ArrowLeft,
+  Shield,
+  Settings,
+  FileText,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react'
+import {
+  createDataRequest,
+  getConsents,
+  getPrivacySettings,
+  getRequestedData,
+  updatePrivacySettings,
+  withdrawConsent,
+} from '@/lib/api'
+import type { Consent, DataRequest, DataRequestType, PrivacySettings } from '@/lib/api'
 
-import type { DataSubjectRequest, ConsentRecord, PrivacyPreferences, UserData, DataSubjectRightType } from './types'
-import { DEFAULT_PRIVACY_PREFERENCES } from './constants'
 import {
   PrivacySettingsSection,
   DSRForm,
-  RequestHistory,
+  RequestReceipt,
   ConsentRecords,
   PrivacyRightsInfo,
 } from './components'
 import { LoadFailed } from '@/components/load-failed'
 
+const reason = (err: unknown) => (err instanceof Error ? ` (${err.message})` : '')
+
 export default function CompliancePage() {
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [user, setUser] = useState<UserData | null>(null)
-  const [requests, setRequests] = useState<DataSubjectRequest[]>([])
-  const [consents, setConsents] = useState<ConsentRecord[]>([])
-  const [preferences, setPreferences] = useState<Partial<PrivacyPreferences>>({})
-  const [failed, setFailed] = useState({ requests: false, consents: false, preferences: false })
-  const [submitting, setSubmitting] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ done: boolean; text: string } | null>(null)
   const [activeTab, setActiveTab] = useState('privacy')
 
-  // DSR Form State
-  const [dsrType, setDsrType] = useState<DataSubjectRightType>('access')
-  const [dsrReason, setDsrReason] = useState('')
+  // null means it did not load, which is not the same as empty.
+  const [preferences, setPreferences] = useState<PrivacySettings | null>(null)
+  const [consents, setConsents] = useState<Consent[] | null>(null)
 
-  // Privacy Settings State
-  const [localPrefs, setLocalPrefs] = useState<PrivacyPreferences>(DEFAULT_PRIVACY_PREFERENCES)
+  const [requestType, setRequestType] = useState<DataRequestType>('access')
+  const [requestReason, setRequestReason] = useState('')
+  const [savedRequest, setSavedRequest] = useState<DataRequest | null>(null)
+
+  const loadPreferences = async () => setPreferences(await getPrivacySettings().catch(() => null))
+  const loadConsents = async () => setConsents(await getConsents().catch(() => null))
 
   useEffect(() => {
-    fetchData()
+    Promise.all([loadPreferences(), loadConsents()]).then(() => setLoading(false))
   }, [])
 
-  useEffect(() => {
-    if (preferences) {
-      setLocalPrefs({
-        analytics: preferences.analytics ?? false,
-        marketing: preferences.marketing ?? false,
-        third_party_sharing: preferences.third_party_sharing ?? false,
-        profile_visibility: preferences.profile_visibility ?? 'organization',
-        email_notifications: preferences.email_notifications ?? true,
-        activity_tracking: preferences.activity_tracking ?? false,
-        data_retention_override: preferences.data_retention_override,
-        cookie_consent: preferences.cookie_consent ?? false,
-      })
-    }
-  }, [preferences])
+  const handleSavePreferences = async () => {
+    if (!preferences) return
 
-  const fetchData = async () => {
+    setBusy(true)
+    setMessage(null)
     try {
-      setLoading(true)
-      setError(null)
-
-      // Fetch current user
-      const userData = await januaClient.auth.getCurrentUser()
-      setUser(userData as unknown as UserData)
-
-      // Fetch DSR requests, consent records, and privacy preferences in parallel
-      const [requestsData, consentsData, prefsData] = await Promise.all([
-        getDataSubjectRequests().catch(() => null),
-        getConsents().catch(() => null),
-        getPrivacySettings().catch(() => null),
-      ])
-      setFailed({
-        requests: !Array.isArray(requestsData),
-        consents: !Array.isArray(consentsData),
-        preferences: prefsData === null,
-      })
-
-      setRequests(Array.isArray(requestsData) ? requestsData as unknown as DataSubjectRequest[] : [])
-      setConsents(Array.isArray(consentsData) ? consentsData as unknown as ConsentRecord[] : [])
-      const prefs = (prefsData as Record<string, unknown> | null)?.preferences || prefsData || {}
-      setPreferences(prefs as Partial<PrivacyPreferences>)
+      await updatePrivacySettings(preferences)
+      setMessage({ done: true, text: 'Privacy settings saved' })
     } catch (err) {
-      console.error('Failed to fetch compliance data:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load compliance data')
+      // The API can save and still answer with an error, so show what it holds.
+      await loadPreferences()
+      setMessage({
+        done: false,
+        text: `Janua reported an error while saving${reason(err)}. The settings below are the ones it holds now.`,
+      })
     } finally {
-      setLoading(false)
+      setBusy(false)
     }
   }
 
-  const handleSubmitDSR = async (e: React.FormEvent) => {
+  const handleWithdraw = async (consent: Consent) => {
+    setMessage(null)
+    try {
+      await withdrawConsent(consent)
+      setMessage({ done: true, text: 'Consent withdrawn' })
+    } catch (err) {
+      setMessage({
+        done: false,
+        text: `Janua reported an error while withdrawing the consent${reason(err)}. The records below are the ones it holds now.`,
+      })
+    }
+    await loadConsents()
+  }
+
+  const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!user) return
 
-    setSubmitting(true)
+    setBusy(true)
+    setMessage(null)
+    setSavedRequest(null)
     try {
-      await createDataSubjectRequest({
-        type: dsrType,
-        reason: dsrReason || undefined,
-      })
-
-      setDsrReason('')
-      fetchData()
-      alert('Your request has been submitted. We will respond within 30 days as required by GDPR.')
+      setSavedRequest(
+        await createDataRequest({
+          request_type: requestType,
+          description: requestReason.trim() || undefined,
+        })
+      )
+      setRequestReason('')
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to submit request')
+      setMessage({
+        done: false,
+        text: `Janua reported an error${reason(err)}. Your request may still have been saved, so ask an administrator before sending it again.`,
+      })
     } finally {
-      setSubmitting(false)
+      setBusy(false)
     }
   }
 
-  const handleSavePrivacySettings = async () => {
-    if (!user) return
+  const handleDownload = async () => {
+    if (!savedRequest) return
 
-    setSubmitting(true)
+    setBusy(true)
+    setMessage(null)
     try {
-      await updatePrivacySettings({
-        user_id: user.id,
-        preferences: localPrefs,
-      })
-
-      setPreferences(localPrefs)
-      alert('Privacy settings saved successfully')
+      const data = await getRequestedData(savedRequest.request_id)
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+      )
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `my-data-${savedRequest.request_id}.json`
+      link.click()
+      URL.revokeObjectURL(url)
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to save settings')
+      setMessage({ done: false, text: `Your data could not be downloaded${reason(err)}.` })
     } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const handleWithdrawConsent = async (consent: ConsentRecord) => {
-    try {
-      await withdrawConsent(consent.purpose, { user_id: user?.id })
-      fetchData()
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to withdraw consent')
+      setBusy(false)
     }
   }
 
@@ -144,7 +141,7 @@ export default function CompliancePage() {
       <div className="bg-background flex min-h-screen items-center justify-center">
         <div className="text-center">
           <Loader2 className="text-muted-foreground mx-auto size-8 animate-spin" />
-          <p className="text-muted-foreground mt-2 text-sm">Loading compliance data...</p>
+          <p className="text-muted-foreground mt-2 text-sm">Loading your privacy settings...</p>
         </div>
       </div>
     )
@@ -155,38 +152,50 @@ export default function CompliancePage() {
       {/* Header */}
       <header className="border-b">
         <div className="container mx-auto p-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <Link href="/settings" className="text-muted-foreground hover:text-foreground">
-                <ArrowLeft className="size-5" />
-              </Link>
-              <FileCheck className="text-primary size-8" />
-              <div>
-                <h1 className="text-2xl font-bold">Privacy & Compliance</h1>
-                <p className="text-muted-foreground text-sm">
-                  Manage your privacy settings and exercise your data rights
-                </p>
-              </div>
+          <div className="flex items-center space-x-4">
+            <Link
+              href="/settings"
+              aria-label="Back to settings"
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <ArrowLeft className="size-5" />
+            </Link>
+            <FileCheck className="text-primary size-8" aria-hidden="true" />
+            <div>
+              <h1 className="text-2xl font-bold">Privacy & Compliance</h1>
+              <p className="text-muted-foreground text-sm">
+                Manage your privacy settings and exercise your data rights
+              </p>
             </div>
-            <Badge variant="secondary">GDPR Compliant</Badge>
           </div>
         </div>
       </header>
 
       <div className="container mx-auto px-4 py-8">
-        {error && (
-          <Card className="border-destructive mb-6">
+        {message && (
+          <Card
+            role={message.done ? 'status' : 'alert'}
+            className={`mb-6 ${message.done ? 'border-green-500' : 'border-destructive'}`}
+          >
             <CardContent className="pt-6">
-              <div className="text-destructive flex items-center gap-2">
-                <AlertCircle className="size-5" />
-                <span>{error}</span>
+              <div
+                className={`flex items-center gap-2 ${
+                  message.done ? 'text-green-700 dark:text-green-400' : 'text-destructive'
+                }`}
+              >
+                {message.done ? (
+                  <CheckCircle2 className="size-5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="size-5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{message.text}</span>
               </div>
             </CardContent>
           </Card>
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid h-auto w-full grid-cols-1 sm:grid-cols-3">
             <TabsTrigger value="privacy" className="flex items-center gap-2">
               <Settings className="size-4" />
               Privacy Settings
@@ -203,39 +212,44 @@ export default function CompliancePage() {
 
           {/* Privacy Settings Tab */}
           <TabsContent value="privacy" className="space-y-6">
-            {/* Saving defaults over settings that did not load would lose them. */}
-            {failed.preferences ? (
-              <LoadFailed what="Your privacy settings" onRetry={fetchData} />
-            ) : (
+            {preferences ? (
               <PrivacySettingsSection
-                preferences={localPrefs}
-                onPreferencesChange={setLocalPrefs}
-                onSave={handleSavePrivacySettings}
-                saving={submitting}
+                preferences={preferences}
+                onPreferencesChange={setPreferences}
+                onSave={handleSavePreferences}
+                saving={busy}
               />
+            ) : (
+              <LoadFailed what="Your privacy settings" onRetry={loadPreferences} />
             )}
           </TabsContent>
 
           {/* Data Requests Tab */}
           <TabsContent value="requests" className="space-y-6">
+            {savedRequest && (
+              <RequestReceipt
+                request={savedRequest}
+                onDownload={handleDownload}
+                downloading={busy}
+              />
+            )}
             <DSRForm
-              selectedType={dsrType}
-              reason={dsrReason}
-              onTypeChange={setDsrType}
-              onReasonChange={setDsrReason}
-              onSubmit={handleSubmitDSR}
-              submitting={submitting}
+              selectedType={requestType}
+              reason={requestReason}
+              onTypeChange={setRequestType}
+              onReasonChange={setRequestReason}
+              onSubmit={handleSubmitRequest}
+              submitting={busy}
             />
-            <RequestHistory requests={requests} failed={failed.requests} onRefresh={fetchData} />
           </TabsContent>
 
           {/* Consent Management Tab */}
           <TabsContent value="consent" className="space-y-6">
             <ConsentRecords
-              consents={consents}
-              failed={failed.consents}
-              onRetry={fetchData}
-              onWithdraw={handleWithdrawConsent}
+              consents={consents ?? []}
+              failed={consents === null}
+              onRetry={loadConsents}
+              onWithdraw={handleWithdraw}
             />
             <PrivacyRightsInfo />
           </TabsContent>
