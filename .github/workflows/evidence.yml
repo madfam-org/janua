@@ -14,7 +14,7 @@ jobs:
       matrix:
         include:
           - { which: before, ref: c88eb8d8c0d98907a37a080ed75f5cb608166c50 }
-          - { which: after, ref: f92b7d8731d3b3c54fee718bafe649afed9fc4e9 }
+          - { which: after, ref: 05a3bf112fe7854f5e2bd42de32f917aa66c7e8a }
     env:
       NPM_MADFAM_TOKEN: ''
       NEXT_TELEMETRY_DISABLED: '1'
@@ -73,3 +73,90 @@ jobs:
           path: |
             *.txt
             shots/
+  consoles:
+    name: ${{ matrix.app }} ${{ matrix.which }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, dashboard]
+        which: [before, after]
+        include:
+          - { which: before, ref: c88eb8d8c0d98907a37a080ed75f5cb608166c50 }
+          - { which: after, ref: 05a3bf112fe7854f5e2bd42de32f917aa66c7e8a }
+    env:
+      NPM_MADFAM_TOKEN: ''
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_API_URL: https://api.invalid
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ matrix.ref }}', path: app, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { path: tools, persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - name: Install and build the packages
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile --shamefully-hoist --filter './apps/${{ matrix.app }}...'
+          for p in feature-flags typescript-sdk react-sdk nextjs; do pnpm --filter @janua/$p build || echo "skipped $p"; done
+      - name: Unit tests, build and browser, side by side
+        working-directory: app
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          pnpm --filter './apps/${{ matrix.app }}' test > ../test.txt 2>&1 & J=$!
+          pnpm --filter './apps/${{ matrix.app }}' build > ../build.txt 2>&1 & B=$!
+          mkdir -p ../pw && (cd ../pw && npm init -y >/dev/null && npm i @playwright/test@1 > ../pw.txt 2>&1 && npx playwright install --with-deps chromium >> ../pw.txt 2>&1) & P=$!
+          rc=0
+          for x in test:$J build:$B browser:$P; do wait ${x#*:}; r=$?; echo "${x%%:*}: exit $r" | tee -a ../results.txt; [ $r -eq 0 ] || rc=1; done
+          grep -E "^Tests:|^Test Suites:" ../test.txt; tail -5 ../build.txt; exit $rc
+      - name: Click the button
+        if: ${{ !cancelled() }}
+        working-directory: app
+        shell: bash
+        run: |
+          D=apps/${{ matrix.app }}/.next/standalone/apps/${{ matrix.app }}
+          mkdir -p $D/.next && cp -R apps/${{ matrix.app }}/.next/static $D/.next/; cp -R apps/${{ matrix.app }}/public $D/ || true
+          PORT=4947 HOSTNAME=127.0.0.1 node $D/server.js > ../server.txt 2>&1 &
+          timeout 30 bash -c 'until curl -s -o /dev/null http://127.0.0.1:4947/login; do sleep 0.3; done'
+          node ../tools/consoles.mjs ${{ matrix.app }}-${{ matrix.which }} http://127.0.0.1:4947/login "$PWD/../pw/package.json" ../shots | tee ../clicks.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-${{ matrix.app }}-${{ matrix.which }}
+          retention-days: 7
+          path: |
+            *.txt
+            shots/
+  shared:
+    name: Shared package tests, and the new test on the old code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env: { NPM_MADFAM_TOKEN: '' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: 05a3bf112fe7854f5e2bd42de32f917aa66c7e8a, fetch-depth: 0, persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: pnpm }
+      - run: |
+          pnpm install --frozen-lockfile --filter '@janua/ui...'
+          pnpm --filter @janua/typescript-sdk build || true
+      - name: All tests, and the type check
+        if: ${{ !cancelled() }}
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          pnpm --filter @janua/ui typecheck > /tmp/tc.txt 2>&1 & T=$!
+          pnpm --filter @janua/ui test 2>&1 | tail -40; r=$?
+          wait $T; echo "typecheck: exit $?, errors: $(grep -c 'error TS' /tmp/tc.txt)"; grep theme-toggle /tmp/tc.txt
+          exit $r
+      - name: The new test must fail on the old code
+        if: ${{ !cancelled() }}
+        shell: bash --noprofile --norc -o pipefail {0}
+        run: |
+          git checkout -q c88eb8d8c0d98907a37a080ed75f5cb608166c50 -- packages/ui/src/components/theme-toggle.tsx
+          if pnpm --filter @janua/ui exec vitest run src/components/theme-toggle.test.tsx > /tmp/old.txt 2>&1; then echo "PASSED on the old code: the test proves nothing"; exit 1; fi
+          echo "failed on the old code, as it must"; grep -E "Error|Expected|Received|Tests " /tmp/old.txt | head -12
