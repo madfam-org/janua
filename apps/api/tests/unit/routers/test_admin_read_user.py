@@ -125,7 +125,9 @@ async def test_only_an_administrator_may_read_a_person_here(env):
     assert (await _read(env, env.member)).status_code == 403
 
 
-@pytest.mark.parametrize("user_id, status", [("not-an-id", 400), (str(uuid.uuid4()), 404)])
+@pytest.mark.parametrize(
+    "user_id, status", [("not-an-id", 400), ("00000000-0000-4000-8000-000000000404", 404)]
+)
 async def test_an_unknown_person(env, user_id, status):
     assert (await env.http.get(f"/api/v1/admin/users/{user_id}")).status_code == status
 
