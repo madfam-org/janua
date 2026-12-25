@@ -37,6 +37,7 @@ export class FakeApi {
     post: (url: string, body?: unknown) => this.serve('POST', url, body),
     put: (url: string, body?: unknown) => this.serve('PUT', url, body),
     patch: (url: string, body?: unknown) => this.serve('PATCH', url, body),
-    delete: (url: string) => this.serve('DELETE', url),
+    delete: (url: string, config?: { data?: unknown }) =>
+      this.serve('DELETE', url, config?.data),
   }
 }

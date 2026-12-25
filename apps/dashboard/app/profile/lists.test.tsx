@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 jest.mock('@/lib/janua-client', () => {
   const { FakeApi } = jest.requireActual('@/lib/testing/fake-api')
@@ -28,6 +28,12 @@ async function openTab(name: string) {
   fireEvent.mouseDown(tab, { button: 0, ctrlKey: false })
   fireEvent.click(tab)
 }
+
+/** The page has other password fields, so look inside the removal form. */
+const passwordField = () =>
+  within(screen.getByRole('button', { name: 'Remove passkey' }).closest('form')!).getByLabelText(
+    'Current password'
+  )
 
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -83,6 +89,44 @@ describe('passkeys', () => {
     await openTab('Security')
     expect(await screen.findByText('Your passkeys could not be loaded.')).toBeInTheDocument()
     expect(screen.queryByText('No passkeys registered')).not.toBeInTheDocument()
+  })
+
+  it('removes one after asking for the password, which goes in the body', async () => {
+    api.routes['DELETE /api/v1/passkeys/pk-1'] = () => ({ message: 'Passkey deleted successfully' })
+    await openTab('Security')
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Work laptop' }))
+    expect(api.sent('DELETE /api/v1/passkeys/pk-1')).toHaveLength(0)
+
+    fireEvent.change(passwordField(), { target: { value: 'fixture-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove passkey' }))
+
+    expect(await screen.findByText('Passkey removed')).toBeInTheDocument()
+    expect(screen.queryByText('Work laptop')).not.toBeInTheDocument()
+    expect(screen.getByText('Unnamed passkey')).toBeInTheDocument()
+    expect(api.sent('DELETE /api/v1/passkeys/pk-1')).toEqual([
+      {
+        route: 'DELETE /api/v1/passkeys/pk-1',
+        body: { password: 'fixture-password' },
+        params: {},
+      },
+    ])
+  })
+
+  it('keeps the passkey and says why when the password is refused', async () => {
+    api.routes['DELETE /api/v1/passkeys/pk-1'] = () => {
+      throw new Error('Invalid password')
+    }
+    await openTab('Security')
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Work laptop' }))
+    fireEvent.change(passwordField(), { target: { value: 'wrong' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Remove passkey' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid password')
+    expect(passwordField()).toHaveValue('')
+    expect(screen.getByText('Work laptop')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.getByRole('button', { name: 'Remove Work laptop' })).toBeInTheDocument()
   })
 })
 
