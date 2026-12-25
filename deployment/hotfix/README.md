@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:38d104d244b7189f3cba3cd78191273b6fda616a3ad63426ff43a378759f7c12`
-([private release 10](janua-api-private-10/README.md), based on private release 09).
+is `ghcr.io/madfam-org/janua-release@sha256:f6c2961b2501f636ebd6c9d6222cda82b4f1631c99122529ca888a393fc871ec`
+([private release 11](janua-api-private-11/README.md), based on private release 10).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -58,6 +58,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19h | [Private release 08](janua-api-private-08/README.md) | #933 | `c5de0189`; `routers/v1/admin.py` is production's copy with #933's hunk | `services/token_revocation.py`, `services/auth_account_methods.py`, `routers/v1/sessions.py`, `routers/v1/devices.py`, `routers/v1/admin.py` | `sha256:6a02da29…` | Private release pin |
 | 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | `routers/v1/guest.py`, `routers/v1/guest_invites.py` | `sha256:d4c45393…` | Private release pin |
 | 19j | [Private release 10](janua-api-private-10/README.md) | #941 | `553937a0` | `routers/v1/organization_members.py` | `sha256:38d104d2…` | Private release pin |
+| 19k | [Private release 11](janua-api-private-11/README.md) | What the dashboard's passkey, roles, people and billing screens ask of the API | #955, #956, #957, #960 | `routers/v1/roles.py`, `routers/v1/passkeys.py`, `routers/v1/checkout_dhanam.py`, `routers/v1/organizations/schemas.py`; `routers/v1/admin.py` and `routers/v1/organizations/core.py` are production's copies with the new change only | `sha256:f6c2961b…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -79,7 +80,8 @@ for `routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f,
 `routers/v1/oauth_provider_resource_tokens.py`; row 16, then row 19g, for
 `routers/v1/oauth_provider_grants.py`; row 14's whole-tree lay, then row 19h, for
 `services/token_revocation.py`, `services/auth_account_methods.py`,
-`routers/v1/sessions.py`, `routers/v1/devices.py` and `routers/v1/admin.py`; row 14's
+`routers/v1/sessions.py`, `routers/v1/devices.py` and `routers/v1/admin.py` (which row 19k
+replaces again); row 14's whole-tree lay, then row 19k, for the other five files of that row; row 14's
 whole-tree lay, then row 19i, for `routers/v1/guest.py` and
 `routers/v1/guest_invites.py`; row 14 lays the whole of `apps/api/app` at
 its source over row 13, so every file it does not keep at production's copy is
