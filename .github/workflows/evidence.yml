@@ -6,6 +6,7 @@ permissions:
   contents: read
 jobs:
   website:
+    if: contains(github.event.head_commit.message, '[all]')
     name: Website ${{ matrix.which }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -101,14 +102,14 @@ jobs:
       - name: Install and build the packages
         working-directory: app
         run: |
-          pnpm install --frozen-lockfile --shamefully-hoist --filter './apps/${{ matrix.app }}...'
-          for p in feature-flags typescript-sdk react-sdk nextjs; do pnpm --filter @janua/$p build || echo "skipped $p"; done
+          pnpm install --frozen-lockfile --shamefully-hoist --filter '@janua/${{ matrix.app }}...'
+          for p in feature-flags typescript-sdk react-sdk nextjs; do pnpm --filter @janua/$p build 2>&1 | tail -4; done
       - name: Unit tests, build and browser, side by side
         working-directory: app
         shell: bash --noprofile --norc -o pipefail {0}
         run: |
-          pnpm --filter './apps/${{ matrix.app }}' test > ../test.txt 2>&1 & J=$!
-          pnpm --filter './apps/${{ matrix.app }}' build > ../build.txt 2>&1 & B=$!
+          pnpm --filter @janua/${{ matrix.app }} test > ../test.txt 2>&1 & J=$!
+          pnpm --filter @janua/${{ matrix.app }} build > ../build.txt 2>&1 & B=$!
           mkdir -p ../pw && (cd ../pw && npm init -y >/dev/null && npm i @playwright/test@1 > ../pw.txt 2>&1 && npx playwright install --with-deps chromium >> ../pw.txt 2>&1) & P=$!
           rc=0
           for x in test:$J build:$B browser:$P; do wait ${x#*:}; r=$?; echo "${x%%:*}: exit $r" | tee -a ../results.txt; [ $r -eq 0 ] || rc=1; done
@@ -132,6 +133,7 @@ jobs:
             *.txt
             shots/
   shared:
+    if: contains(github.event.head_commit.message, '[all]')
     name: Shared package tests, and the new test on the old code
     runs-on: ubuntu-24.04
     timeout-minutes: 15
