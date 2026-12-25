@@ -149,6 +149,12 @@ export default function BillingPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [upgrading, setUpgrading] = useState(false)
   const organizationSelect = useRef<HTMLSelectElement>(null)
+  const errorMessage = useRef<HTMLDivElement>(null)
+
+  // On a phone the Upgrade button is far below the message about it.
+  useEffect(() => {
+    if (error) errorMessage.current?.scrollIntoView?.({ block: 'center' })
+  }, [error])
 
   const load = useCallback(async () => {
     setFailed(false)
@@ -175,7 +181,7 @@ export default function BillingPage() {
 
     if (checkoutState === 'success') {
       setSuccess(
-        'Checkout complete. Your plan will update once payment is confirmed — this may take a moment.'
+        'Checkout complete. Your plan will update once payment is confirmed. Reload this page in a minute to see it.'
       )
     } else if (checkoutState === 'cancelled') {
       setNotice('Checkout was cancelled. Your plan has not changed.')
@@ -245,6 +251,9 @@ export default function BillingPage() {
     }
     // Leaving a paid plan happens in Dhanam, and a custom one is not sold here.
     if (plan.id === 'community' || currentPlan === 'custom' || !organizations?.length) return null
+    // Just back from paying: the plan still reads as before until the payment is
+    // confirmed, and a second checkout would be a second subscription.
+    if (success) return null
     if (organization && !mayBuy) {
       return (
         <p className="text-muted-foreground text-sm">
@@ -303,7 +312,7 @@ export default function BillingPage() {
         {error && (
           <Card className="border-destructive" role="alert">
             <CardContent className="pt-6">
-              <div className="text-destructive flex items-center gap-2">
+              <div ref={errorMessage} className="text-destructive flex items-center gap-2">
                 <AlertCircle className="size-5 shrink-0" />
                 <span>{error}</span>
               </div>

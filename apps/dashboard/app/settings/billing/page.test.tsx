@@ -194,4 +194,11 @@ describe('coming back from the checkout', () => {
     expect(within(await screen.findByTestId(testId)).getByText(text)).toBeInTheDocument()
     expect(window.location.search).toBe('')
   })
+
+  it('does not sell the plan again while the payment is being confirmed', async () => {
+    window.history.replaceState(null, '', '/settings/billing?checkout=success')
+    render(<BillingPage />)
+    expect(await screen.findByTestId('current-plan')).toHaveTextContent('Community')
+    noUpgrade()
+  })
 })
