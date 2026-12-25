@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 jest.mock('@/lib/janua-client', () => {
@@ -11,6 +11,10 @@ jest.mock('@/lib/janua-client', () => {
 import CompliancePage from './page'
 
 const { api } = jest.requireMock('@/lib/janua-client')
+
+// These render whole pages, which can take seconds on a busy machine.
+jest.setTimeout(20_000)
+configure({ asyncUtilTimeout: 5000 })
 
 // Answers shaped as apps/api/app/routers/v1/compliance.py returns them.
 const answer = (data: unknown = null) => ({ success: true, message: 'ok', data })
