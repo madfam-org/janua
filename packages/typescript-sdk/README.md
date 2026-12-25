@@ -111,7 +111,7 @@ import { createClient } from '@janua/typescript-sdk';
 const client = createClient({
   baseURL: 'https://api.janua.dev',  // Required
   timeout: 15000,                    // Request timeout in milliseconds (default: 15000)
-  retryAttempts: 3,                  // Attempts per request (default: 3); a failed POST or PATCH is sent again only after a 429
+  retryAttempts: 3,                  // Attempts per request (default: 3); a refusal (4xx) or a failed POST or PATCH is sent again only after a 429
   retryDelay: 1000,                  // Base delay between retries in milliseconds
   autoRefreshTokens: true,           // Browser only: refresh access tokens before expiry (default: true)
   tokenStorage: 'localStorage',      // Where to persist tokens (see below)
