@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:d4c4539305b9bb7793efe3690e45fb7e3dd5ca32f086da5d012e270d0a130882`
-([private release 09](janua-api-private-09/README.md), based on private release 08).
+is `ghcr.io/madfam-org/janua-release@sha256:38d104d244b7189f3cba3cd78191273b6fda616a3ad63426ff43a378759f7c12`
+([private release 10](janua-api-private-10/README.md), based on private release 09).
 Rebuild any successor on the current pin.
 
 ## The chain, oldest first
@@ -57,6 +57,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19g | [Private release 07](janua-api-private-07/README.md) | #931 | `c0a913e8` | `services/auth_service.py`, `auth/authentication_assurance.py`, `routers/v1/oauth_provider_grants.py`, `routers/v1/oauth_provider_resource_tokens.py` | `sha256:566e6310…` | Private release pin |
 | 19h | [Private release 08](janua-api-private-08/README.md) | #933 | `c5de0189`; `routers/v1/admin.py` is production's copy with #933's hunk | `services/token_revocation.py`, `services/auth_account_methods.py`, `routers/v1/sessions.py`, `routers/v1/devices.py`, `routers/v1/admin.py` | `sha256:6a02da29…` | Private release pin |
 | 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | `routers/v1/guest.py`, `routers/v1/guest_invites.py` | `sha256:d4c45393…` | Private release pin |
+| 19j | [Private release 10](janua-api-private-10/README.md) | #941 | `553937a0` | `routers/v1/organization_members.py` | `sha256:38d104d2…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -71,8 +72,8 @@ then row 10, then row 14's whole-tree lay, then row 17, for
 `routers/v1/auth.py` and `auth/hosted_locale.py`; row 3, then row 13, for
 `auth/tenant_login_context.py`; row 11, then row 12, for
 `routers/v1/oauth_provider.py`; row 14, then row 15, then row 19 once pinned, for
-`routers/v1/oauth_provider_shared.py`; row 14's whole-tree lay, then row 19e, for
-`routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f, for
+`routers/v1/oauth_provider_shared.py`; row 14's whole-tree lay, then row 19e, then row 19j,
+for `routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f, for
 `routers/v1/invitations.py`; row 14's whole-tree lay, then row 19g, for
 `services/auth_service.py`, `auth/authentication_assurance.py` and
 `routers/v1/oauth_provider_resource_tokens.py`; row 16, then row 19g, for
