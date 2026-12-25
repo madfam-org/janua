@@ -3,6 +3,7 @@
  */
 
 import type {
+  ApiError,
   RequestConfig,
   HttpResponse,
   RateLimitInfo,
@@ -24,6 +25,36 @@ import type { SessionSnapshot } from './utils/token-utils';
 import type { TokenResponse } from './types';
 
 type SessionRequest = RequestConfig & { _authRetry?: boolean; _sessionSnapshot?: SessionSnapshot };
+
+const asRecord = (value: unknown): Record<string, unknown> =>
+  value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+
+/**
+ * Read an error answer. The API sends { error: { code, message, details } },
+ * where message can itself be an object with a message; other servers put
+ * message or detail at the top level, or answer with plain text.
+ */
+function toApiError(data: unknown, status: number, fallback = 'An error occurred'): ApiError {
+  const body = asRecord(data);
+  const nested = asRecord(body.error);
+  const firstText = (...values: unknown[]) =>
+    values.find((value): value is string => typeof value === 'string' && value !== '');
+
+  return {
+    error: firstText(nested.code, body.error) ?? 'API_ERROR',
+    message:
+      firstText(
+        nested.message,
+        asRecord(nested.message).message,
+        body.message,
+        body.detail,
+        asRecord(body.detail).message,
+        data
+      ) ?? fallback,
+    details: asRecord(nested.details ?? body.details),
+    status_code: status
+  };
+}
 
 /**
  * HTTP client with automatic token refresh and retry logic
@@ -139,21 +170,32 @@ export class HttpClient extends EventEmitter<SdkEventMap> {
       }
 
       return response as HttpResponse<T>;
-    });
+    }, config.method);
   }
 
   /**
    * Execute request with retry logic
+   *
+   * A refusal (4xx) gives the same answer again, except a 429, which asks for a
+   * later try. A POST or PATCH that failed in another way may already have taken
+   * effect: the server can save, or send an email, and then answer with an error
+   * or not at all. Sending it again would repeat that.
    */
   private async executeWithRetry<T>(
-    operation: () => Promise<T>
+    operation: () => Promise<T>,
+    method: RequestConfig['method']
   ): Promise<T> {
+    const safeToRepeat = method !== 'POST' && method !== 'PATCH';
     return RetryUtils.withRetry(operation, {
       maxAttempts: this.config.retryAttempts,
       initialDelay: this.config.retryDelay,
       backoffMultiplier: 2,
       maxDelay: 30000,
-      shouldRetry: error => !(error instanceof AuthenticationError)
+      shouldRetry: error => {
+        if (error instanceof RateLimitError) return true;
+        const status = error instanceof JanuaError ? error.statusCode ?? 0 : 0;
+        return safeToRepeat && !(status >= 400 && status < 500);
+      }
     });
   }
 
@@ -253,24 +295,7 @@ export class HttpClient extends EventEmitter<SdkEventMap> {
    * Handle API errors
    */
   private async handleApiError(response: HttpResponse): Promise<never> {
-    let errorData: { error?: string; message?: string; detail?: string; details?: Record<string, unknown> };
-
-    try {
-      errorData = typeof response.data === 'string'
-        ? { message: response.data }
-        : (response.data as typeof errorData) || { message: 'Unknown error occurred' };
-    } catch {
-      errorData = { message: 'Unknown error occurred' };
-    }
-
-    const apiError = {
-      error: errorData.error || 'API_ERROR',
-      message: errorData.message || errorData.detail || 'An error occurred',
-      details: errorData.details || {},
-      status_code: response.status ?? 500
-    };
-
-    throw JanuaError.fromApiError(apiError);
+    throw JanuaError.fromApiError(toApiError(response.data, response.status ?? 500));
   }
 
   /**
@@ -404,7 +429,7 @@ interface AxiosResponse<T = unknown> {
 
 interface AxiosError {
   config: AxiosRequestConfig;
-  response?: AxiosResponse<{ error?: string; message?: string; detail?: string; details?: Record<string, unknown> }>;
+  response?: AxiosResponse;
   request?: unknown;
   message: string;
 }
@@ -480,13 +505,9 @@ export class AxiosHttpClient extends EventEmitter<SdkEventMap> {
 
         // Convert axios error to our error format
         if (error.response) {
-          const apiError = {
-            error: error.response.data?.error || 'API_ERROR',
-            message: error.response.data?.message || error.response.data?.detail || error.message,
-            details: error.response.data?.details || {},
-            status_code: error.response.status
-          };
-          throw JanuaError.fromApiError(apiError);
+          throw JanuaError.fromApiError(
+            toApiError(error.response.data, error.response.status, error.message)
+          );
         } else if (error.request) {
           throw new NetworkError('Network request failed');
         } else {
