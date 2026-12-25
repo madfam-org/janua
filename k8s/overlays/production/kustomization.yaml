@@ -32,4 +32,4 @@ images:
     digest: sha256:bb0c94784c14a3ab983fea67c467ae075a874283a33156f8e5d9a56eba324f0a
   - name: ghcr.io/madfam-org/janua-website
     newName: ghcr.io/madfam-org/janua-website
-    digest: sha256:51f048e0d2b3c6939d48d7b5480e9200be2c0e27b2aab720bf4d9b6efe28fff6
+    digest: sha256:c4c3bbd179ab1d6b5e92b49508c55d378dbe456ba78210e407488dfe498594d3
