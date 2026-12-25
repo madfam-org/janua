@@ -344,6 +344,26 @@ Both admin interfaces (admin.janua.dev and admin.enclii.dev) use the same domain
 
 ---
 
+## Search engines and AI crawlers
+
+| Host | App | Search engines | AI crawlers |
+|------|-----|----------------|-------------|
+| `admin.janua.dev` | `apps/admin` | out: `X-Robots-Tag: noindex, nofollow` on every response | refused in `robots.txt` |
+| `app.janua.dev` | `apps/dashboard` | out: `X-Robots-Tag: noindex, nofollow` on every response | refused in `robots.txt` |
+| `janua.dev`, `docs.janua.dev` | `apps/website`, `apps/docs` | indexable: never add the header to their pages | not set in this repo |
+
+- The header is set in each app's `instrumentation.ts`, on Node's own HTTP
+  server. The middleware misses `/_next/static`, and `headers()` in
+  `next.config.js` misses the 308s Next answers by itself (`/login/`).
+- `public/robots.txt` keeps `User-agent: *` open on purpose: a crawler that may
+  not fetch a page never reads the header, and the bare address stays listed.
+  The path is public in each app's `middleware.ts`.
+- Cloudflare may put its own managed block in front of `robots.txt`; that block
+  is not in this repository.
+- Tests: `instrumentation.test.ts` in both apps.
+
+---
+
 ## API Reference
 
 **Local Base URL**: `http://localhost:4100`

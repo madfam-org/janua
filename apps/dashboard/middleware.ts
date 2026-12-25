@@ -39,6 +39,7 @@ const PUBLIC_ROUTES = [
   '/_next/',
   '/favicon.ico',
   '/icon',
+  '/robots.txt',
   '/health',
 ]
 

@@ -181,6 +181,14 @@ docker build -t janua-dashboard .
 docker run -p 4101:4101 janua-dashboard
 ```
 
+## Search engines
+
+`app.janua.dev` stays out of search results: `instrumentation.ts` puts
+`X-Robots-Tag: noindex, nofollow` on every response, and `public/robots.txt`
+refuses AI crawlers by name but leaves `User-agent: *` open so search crawlers
+can read that header. Why:
+[AGENTS.md → Search engines and AI crawlers](../../AGENTS.md#search-engines-and-ai-crawlers).
+
 ## License
 
 Part of the Janua platform. See [LICENSE](../../LICENSE) for details.

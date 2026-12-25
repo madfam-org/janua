@@ -60,6 +60,7 @@ describe('middleware invitation login return', () => {
     expect(destination(`/organizations?token=${token}`).searchParams.get('redirect')).toBe('/organizations')
     expect(destination(`/invitations/accept/other?token=${token}`).searchParams.get('redirect')).toBe('/invitations/accept/other')
     expect(middleware(request('/auth/signup'))).toEqual({ allowed: true })
+    expect(middleware(request('/robots.txt'))).toEqual({ allowed: true })
     expect(middleware(request(`/login?redirect=%2Finvitations%2Faccept%3Ftoken%3D${token}`))).toEqual({ allowed: true })
     expect(destination('/login', validCookie()).pathname).toBe('/')
     expect(middleware(request(`/invitations/accept?token=${token}`, validCookie()))).toEqual({ allowed: true })
