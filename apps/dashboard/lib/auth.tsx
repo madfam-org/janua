@@ -13,10 +13,14 @@ import {
   JanuaProvider,
   useJanua,
 } from '@janua/nextjs/app/client'
+import { USER_KEY } from './auth-keys'
 import { januaClient } from './janua-client'
 import type { User } from '@janua/typescript-sdk'
 
 const COOKIE_NAME = 'janua_access_token'
+
+/** Longest that signing out waits for the server before leaving anyway. */
+const SIGN_OUT_WAIT_MS = 5_000
 
 /**
  * Syncs the access token to a cookie for Next.js middleware route protection
@@ -64,6 +68,12 @@ interface AuthContextType {
    * the login result plus the user's TOTP or backup code.
    */
   verifyMfa: (mfaToken: string, code: string) => Promise<void>
+  /**
+   * End the whole session and go to the sign-in page. Every "Sign out" control
+   * must use this. Expiring the cookie alone is not a sign-out: the stored
+   * tokens stay behind, and the provider restores the cookie from them on the
+   * next page.
+   */
   logout: () => Promise<void>
   refreshUser: () => Promise<void>
   clearError: () => void
@@ -127,13 +137,20 @@ function DashboardAuthBridge({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     try {
-      await signOut()
+      // The SDK clears the stored tokens before it calls the server, so giving
+      // up on a server that does not answer still signs this browser out.
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const waited = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, SIGN_OUT_WAIT_MS)
+      })
+      await Promise.race([signOut(), waited]).finally(() => clearTimeout(timer))
     } catch (err) {
       console.error('Logout API call failed:', err)
     } finally {
       syncTokenCookie(null)
       setError(null)
       if (typeof window !== 'undefined') {
+        localStorage.removeItem(USER_KEY)
         window.location.href = '/login'
       }
     }
