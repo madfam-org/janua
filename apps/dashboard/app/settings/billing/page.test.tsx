@@ -119,7 +119,7 @@ describe('upgrading', () => {
     expect(await upgrade()).toBeEnabled()
   })
 
-  it('sends Scale and Enterprise to sales', async () => {
+  it('sends Business and Enterprise to sales', async () => {
     render(<BillingPage />)
     const links = await screen.findAllByRole('link', { name: /contact sales/i })
     expect(links.map((link) => link.getAttribute('href'))).toEqual([

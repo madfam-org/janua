@@ -19,6 +19,7 @@ import {
   Building2,
   Check,
   Star,
+  X,
 } from 'lucide-react'
 import { createCheckout, listMyOrganizations, type MyOrganization } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
@@ -27,110 +28,16 @@ import {
   SALES_CONTACT_URL,
   isContactSalesPlan,
   planFromTier,
+  plans,
+  type PlanDetails,
 } from '@/lib/billing-plans'
 import { leaveTo } from '@/lib/navigation'
 import { LoadFailed } from '@/components/load-failed'
 
-interface PlanDetails {
-  id: 'community' | 'pro' | 'scale' | 'enterprise'
-  name: string
-  price: string
-  period: string
-  description: string
-  features: string[]
-  highlighted: boolean
-  badge?: string
-}
-
-// Source of truth for prices and MAU caps:
-//   apps/api/app/services/billing_service.py → PRICING_TIERS
-// Community: free, 2,000 MAU
-// Pro:       $29 / MX$499, 10,000 MAU (ratified internal-devops decisions/2026-07-11)
-// Scale:     $299 / 5,980 MXN, 50,000 MAU
-// Enterprise: custom
-//
-// If you change these, update PRICING_TIERS first and propagate. The
-// marketing site (apps/website/components/sections/pricing.tsx) and
-// comparison table are aligned to the same canonical values.
-const plans: PlanDetails[] = [
-  {
-    id: 'community',
-    name: 'Community',
-    price: 'Free',
-    period: 'forever',
-    description: 'For personal projects and small teams getting started.',
-    features: [
-      'Up to 2,000 monthly active users',
-      'Email/password authentication',
-      'Social login (Google, GitHub)',
-      'Basic MFA (TOTP)',
-      'Community support',
-      '1 organization',
-    ],
-    highlighted: false,
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    price: '$29',
-    period: '/month',
-    description: 'For growing teams that need more power and flexibility.',
-    features: [
-      'Up to 10,000 monthly active users',
-      'All Community features',
-      'SAML 2.0 SSO',
-      'WebAuthn / Passkeys',
-      'Custom branding',
-      'Webhook events',
-      'Priority email support',
-      '5 organizations',
-    ],
-    highlighted: true,
-    badge: 'Most Popular',
-  },
-  {
-    id: 'scale',
-    name: 'Scale',
-    price: '$299',
-    period: '/month',
-    description: 'For scaling businesses with advanced security needs.',
-    features: [
-      'Up to 50,000 monthly active users',
-      'All Pro features',
-      'SCIM provisioning',
-      'Advanced audit logs',
-      'Custom password policies',
-      'Rate limiting controls',
-      'Dedicated support channel',
-      'Unlimited organizations',
-    ],
-    highlighted: false,
-  },
-  {
-    id: 'enterprise',
-    name: 'Enterprise',
-    price: 'Custom',
-    period: '',
-    description: 'For organizations with custom compliance and scale needs.',
-    features: [
-      'Unlimited monthly active users',
-      'All Scale features',
-      'Dedicated infrastructure',
-      'SLA negotiated per contract',
-      'SOC 2 compliance support (audit in progress)',
-      'Custom integrations',
-      'On-call engineering support',
-      'Migration assistance',
-    ],
-    highlighted: false,
-    badge: 'Contact Sales',
-  },
-]
-
 const planIcons: Record<string, React.ReactNode> = {
   community: <Users className="size-5" />,
   pro: <Zap className="size-5" />,
-  scale: <Shield className="size-5" />,
+  business: <Shield className="size-5" />,
   enterprise: <Building2 className="size-5" />,
 }
 
@@ -446,19 +353,26 @@ export default function BillingPage() {
                           <span className="text-muted-foreground text-sm">{plan.period}</span>
                         )}
                       </div>
-                      {plan.id === 'pro' && (
-                        <p className="text-muted-foreground text-sm">
-                          Charged in MXN with IVA at checkout.
-                        </p>
+                      {plan.note && (
+                        <p className="text-muted-foreground text-sm">{plan.note}</p>
                       )}
                       <CardDescription className="mt-1">{plan.description}</CardDescription>
                     </CardHeader>
                     <CardContent className="flex flex-1 flex-col">
                       <ul className="flex-1 space-y-2">
-                        {plan.features.map((feature, index) => (
-                          <li key={index} className="flex items-start gap-2 text-sm">
+                        {plan.features.map((feature) => (
+                          <li key={feature} className="flex items-start gap-2 text-sm">
                             <Check className="text-primary mt-0.5 size-4 shrink-0" />
                             <span>{feature}</span>
+                          </li>
+                        ))}
+                        {plan.limitations.map((limitation) => (
+                          <li
+                            key={limitation}
+                            className="text-muted-foreground flex items-start gap-2 text-sm"
+                          >
+                            <X className="mt-0.5 size-4 shrink-0" />
+                            <span>{limitation}</span>
                           </li>
                         ))}
                       </ul>

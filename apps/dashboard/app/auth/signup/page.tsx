@@ -29,12 +29,12 @@ const STORAGE_KEYS = {
 // strips query params when it returns to this page.
 const PLAN_STORAGE_KEY = 'janua_signup_plan'
 
-const PAID_PLANS = ['pro', 'scale'] as const
+// Only Pro is sold online; Business and Enterprise go through sales.
+const PAID_PLANS = ['pro'] as const
 type PaidPlan = (typeof PAID_PLANS)[number]
 
 const PLAN_LABELS: Record<PaidPlan, string> = {
   pro: 'Pro',
-  scale: 'Scale',
 }
 
 function parsePlan(value: string | null): PaidPlan | null {
