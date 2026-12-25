@@ -213,28 +213,6 @@ export function AboutSection() {
           </div>
         </div>
       </motion.div>
-
-      {/* Join Us */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.5 }}
-        className="text-center"
-      >
-        <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-6">
-          Join Our Mission
-        </h2>
-        <p className="text-xl text-gray-600 dark:text-gray-300 max-w-3xl mx-auto mb-8">
-          We're looking for exceptional engineers who are passionate about 
-          building foundational infrastructure for the internet.
-        </p>
-        <a
-          href="/careers"
-          className="inline-flex items-center text-blue-600 dark:text-blue-400 hover:underline font-semibold"
-        >
-          View Open Positions →
-        </a>
-      </motion.div>
     </div>
   )
 }
