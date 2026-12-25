@@ -1,0 +1,75 @@
+name: Evidence for the website theme button
+on:
+  push:
+    branches: [evidence/website-theme]
+permissions:
+  contents: read
+jobs:
+  website:
+    name: Website ${{ matrix.which }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { which: before, ref: c88eb8d8c0d98907a37a080ed75f5cb608166c50 }
+          - { which: after, ref: f92b7d8731d3b3c54fee718bafe649afed9fc4e9 }
+    env:
+      NPM_MADFAM_TOKEN: ''
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: '${{ matrix.ref }}', path: app, persist-credentials: false }
+      - uses: actions/checkout@v7
+        with: { path: tools, persist-credentials: false }
+      - uses: pnpm/action-setup@v6
+        with: { package_json_file: app/package.json }
+      - uses: actions/setup-node@v7
+        with: { node-version: '22', cache: pnpm, cache-dependency-path: app/pnpm-lock.yaml }
+      - name: Install and build the SDKs
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile --filter '@janua/website...'
+          pnpm --filter @janua/typescript-sdk build
+          pnpm --filter @janua/react-sdk build
+      - name: Lint, type check and unit tests, side by side
+        working-directory: app
+        run: |
+          pnpm --filter @janua/website lint > ../lint.txt 2>&1 & L=$!
+          pnpm --filter @janua/website typecheck > ../typecheck.txt 2>&1 & T=$!
+          pnpm --filter @janua/website test > ../test.txt 2>&1 & J=$!
+          (cd apps/website && npx playwright install --with-deps chromium > ../../../pw.txt 2>&1) & P=$!
+          rc=0
+          wait $L; r=$?; echo "lint: exit $r" | tee -a ../results.txt; [ $r -eq 0 ] || rc=1
+          wait $T; r=$?; echo "typecheck: exit $r" | tee -a ../results.txt; grep -cE "error TS" ../typecheck.txt | sed 's/^/typecheck errors: /' | tee -a ../results.txt
+          wait $J; r=$?; echo "test: exit $r" | tee -a ../results.txt; [ $r -eq 0 ] || rc=1
+          wait $P; r=$?; echo "browser: exit $r"; [ $r -eq 0 ] || rc=1
+          grep -E "problems" ../lint.txt; tail -15 ../typecheck.txt; grep -E "^Tests:|^Test Suites:" ../test.txt
+          exit $rc
+        shell: bash --noprofile --norc -o pipefail {0}
+      - name: Production build
+        if: ${{ !cancelled() }}
+        working-directory: app
+        shell: bash
+        run: |
+          pnpm --filter @janua/website build 2>&1 | tee ../build.txt
+          echo "build: exit 0" >> ../results.txt
+      - name: Measure the production build with real clicks
+        if: ${{ !cancelled() }}
+        shell: bash
+        working-directory: app
+        run: |
+          D=apps/website/.next/standalone/apps/website
+          mkdir -p $D/.next && cp -R apps/website/.next/static $D/.next/ && cp -R apps/website/public $D/
+          PORT=4947 HOSTNAME=127.0.0.1 node $D/server.js > ../server.txt 2>&1 &
+          timeout 30 bash -c 'until curl -sf -o /dev/null http://127.0.0.1:4947/careers; do sleep 0.3; done'
+          node ../tools/theme.mjs ${{ matrix.which }} http://127.0.0.1:4947 "$PWD/apps/website/package.json" ../shots | tee ../shots.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: evidence-${{ matrix.which }}
+          retention-days: 7
+          path: |
+            *.txt
+            shots/
