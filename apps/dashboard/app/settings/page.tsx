@@ -101,7 +101,7 @@ const settingsSections: SettingsSection[] = [
   },
   {
     title: 'Billing & Plans',
-    description: 'Manage your subscription, payment methods, and invoices',
+    description: 'See your plan and upgrade it; payments and invoices are in Dhanam',
     href: '/settings/billing',
     icon: <CreditCard className="size-5" />,
   },

@@ -267,6 +267,14 @@ async def create_dhanam_checkout(
                 detail="Only organization owners and admins can initiate billing changes",
             )
 
+    # A second checkout for the plan the organization already has would open a
+    # second subscription. Plan changes happen on Dhanam's billing page.
+    if (organization.product_tiers or {}).get(product) == tier:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This organization already has this plan. Manage it in Dhanam.",
+        )
+
     # Fail closed when the Dhanam relay is not configured — a synthetic
     # redirect would dead-end (Dhanam serves no /checkout/session/{id} route).
     if not _federation_configured():

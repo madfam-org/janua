@@ -70,7 +70,7 @@ apps/dashboard/
 │   │   ├── policies/             # Authorization policy CRUD + evaluation
 │   │   ├── alerts/               # Security alert configuration
 │   │   ├── branding/             # White-label branding
-│   │   ├── billing/              # Plans, invoices, payment methods
+│   │   ├── billing/              # Plans and upgrade; payments live in Dhanam
 │   │   ├── email-templates/      # Email template editor with live preview
 │   │   └── system/               # CORS, sessions, password policy, rate limits
 │   └── (dashboard)/              # Layout wrapper with sidebar

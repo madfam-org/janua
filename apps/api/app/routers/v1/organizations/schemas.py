@@ -114,6 +114,10 @@ class OrganizationResponse(BaseModel):
     plan: Optional[str] = None
     # Owner email for display in organization lists
     owner_email: Optional[str] = None
+    # List only: the caller's role here ("owner" for the organization's owner)
+    role: Optional[str] = None
+    # List only: Janua's own tier. `plan` above sums up every product's tier.
+    janua_tier: Optional[str] = None
 
     class Config:
         from_attributes = True

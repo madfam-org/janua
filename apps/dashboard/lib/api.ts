@@ -213,57 +213,6 @@ export async function revokeAllOldSecrets(id: string): Promise<{ message: string
 
 // ─── Billing ────────────────────────────────────────────────────────────────
 
-export interface BillingPlan {
-  id: string
-  name: string
-  price: number
-  interval: string
-  features: string[]
-}
-
-export interface BillingCurrent {
-  plan: BillingPlan
-  status: string
-  current_period_end: string
-  usage: Record<string, unknown>
-}
-
-export interface Invoice {
-  id: string
-  amount: number
-  status: string
-  created_at: string
-  pdf_url?: string
-}
-
-export interface PaymentMethod {
-  id: string
-  type: string
-  last4?: string
-  brand?: string
-  is_default: boolean
-}
-
-export async function getBillingCurrent(): Promise<BillingCurrent> {
-  const response = await januaClient.http.get<BillingCurrent>('/api/v1/billing/current')
-  return response.data
-}
-
-export async function getBillingPlans(): Promise<BillingPlan[]> {
-  const response = await januaClient.http.get<BillingPlan[]>('/api/v1/billing/plans')
-  return response.data
-}
-
-export async function getInvoices(): Promise<Invoice[]> {
-  const response = await januaClient.http.get<Invoice[]>('/api/v1/billing/invoices')
-  return response.data
-}
-
-export async function getPaymentMethods(): Promise<PaymentMethod[]> {
-  const response = await januaClient.http.get<PaymentMethod[]>('/api/v1/billing/payment-methods')
-  return response.data
-}
-
 /**
  * Full request contract for POST /api/v1/checkout/dhanam
  * (apps/api/app/routers/v1/checkout_dhanam.py → CreateCheckoutRequest).
@@ -852,6 +801,10 @@ export async function regenerateScimToken(orgId: string): Promise<{ token: strin
 export interface MyOrganization {
   id: string
   name: string
+  /** The signed-in user's role there. Absent from APIs that do not send it. */
+  role?: string | null
+  /** Janua's own tier, null on the free plan. Absent like `role`. */
+  janua_tier?: string | null
 }
 
 /** The organizations the signed-in user belongs to. */
