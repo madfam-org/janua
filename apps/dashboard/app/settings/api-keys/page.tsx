@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { listApiKeys, createApiKey, revokeApiKey } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
+import { parseApiDate } from '@/lib/dates'
 
 interface ApiKey {
   id: string
@@ -394,11 +395,11 @@ export default function ApiKeysPage() {
                         <div className="text-muted-foreground mt-1 text-sm">
                           <code className="bg-muted rounded px-1">{key.key_prefix}...</code>
                           <span className="mx-2">·</span>
-                          Created {new Date(key.created_at).toLocaleDateString()}
+                          Created {parseApiDate(key.created_at).toLocaleDateString()}
                           {key.last_used_at && (
                             <>
                               <span className="mx-2">·</span>
-                              Last used {new Date(key.last_used_at).toLocaleDateString()}
+                              Last used {parseApiDate(key.last_used_at).toLocaleDateString()}
                             </>
                           )}
                         </div>

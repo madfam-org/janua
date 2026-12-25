@@ -58,6 +58,7 @@ import {
   trustDevice,
   revokeDevice,
 } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 // ---------------------------------------------------------------------------
 // Type definitions
@@ -93,11 +94,6 @@ interface UserSession {
   expires_at: string
   is_current: boolean
   revoked: boolean
-}
-
-interface SessionsResponse {
-  sessions: UserSession[]
-  total: number
 }
 
 interface Passkey {
@@ -138,7 +134,7 @@ interface MfaVerifyResponse {
 // ---------------------------------------------------------------------------
 
 function formatDate(dateString: string): string {
-  return new Date(dateString).toLocaleDateString('en-US', {
+  return parseApiDate(dateString).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -148,7 +144,7 @@ function formatDate(dateString: string): string {
 }
 
 function formatRelativeTime(dateString: string): string {
-  const date = new Date(dateString)
+  const date = parseApiDate(dateString)
   const now = new Date()
   const diffMs = now.getTime() - date.getTime()
   const diffMins = Math.floor(diffMs / 60000)
@@ -248,6 +244,7 @@ export default function ProfilePage() {
   // Session state
   const [sessions, setSessions] = useState<UserSession[]>([])
   const [sessionsLoading, setSessionsLoading] = useState(false)
+  const [sessionsFailed, setSessionsFailed] = useState(false)
   const [revokingSession, setRevokingSession] = useState<string | null>(null)
   const [revokingAll, setRevokingAll] = useState(false)
 
@@ -314,11 +311,15 @@ export default function ProfilePage() {
 
   const fetchSessions = useCallback(async () => {
     setSessionsLoading(true)
+    setSessionsFailed(false)
     try {
-      const data = await januaClient.sessions.listSessions() as unknown as SessionsResponse
-      setSessions(data.sessions || [])
+      // `users`, not `sessions`: the API serves this list at `/sessions/`, and
+      // `client.sessions` calls `/sessions`, a redirect the browser blocks.
+      const { data } = await januaClient.users.listSessions()
+      setSessions(data as unknown as UserSession[])
     } catch (err) {
       console.error('Failed to fetch sessions:', err)
+      setSessionsFailed(true)
     } finally {
       setSessionsLoading(false)
     }
@@ -611,7 +612,7 @@ export default function ProfilePage() {
   const handleRevokeSession = async (sessionId: string) => {
     setRevokingSession(sessionId)
     try {
-      await januaClient.sessions.revokeSession(sessionId)
+      await januaClient.users.revokeSession(sessionId)
       setSessions((prev) => prev.filter((s) => s.id !== sessionId))
       showNotification('success', 'Session revoked')
     } catch (err) {
@@ -631,7 +632,7 @@ export default function ProfilePage() {
 
     setRevokingAll(true)
     try {
-      await januaClient.sessions.revokeAllSessions()
+      await januaClient.users.revokeAllSessions()
       await fetchSessions()
       showNotification('success', 'All other sessions revoked')
     } catch (err) {
@@ -1705,6 +1706,13 @@ export default function ProfilePage() {
                     <span className="text-muted-foreground ml-2 text-sm">
                       Loading sessions...
                     </span>
+                  </div>
+                ) : sessionsFailed ? (
+                  <div role="alert" className="py-8 text-center">
+                    <AlertCircle className="text-destructive mx-auto mb-2 size-8" />
+                    <p className="text-sm">
+                      Your sessions could not be loaded. Refresh to try again.
+                    </p>
                   </div>
                 ) : sessions.length === 0 ? (
                   <div className="text-muted-foreground py-8 text-center">

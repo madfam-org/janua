@@ -42,6 +42,7 @@ import {
 import { januaClient } from '@/lib/janua-client'
 import { errorStatus } from '@/lib/app-roles-api'
 import { AdministeredApps } from '@/components/organizations/administered-apps'
+import { parseApiDate } from '@/lib/dates'
 
 interface Organization {
   id: string
@@ -408,13 +409,13 @@ function OrganizationDetailContent() {
                 <InfoRow
                   icon={<Calendar className="size-4" />}
                   label="Created"
-                  value={new Date(org.created_at).toLocaleDateString()}
+                  value={parseApiDate(org.created_at).toLocaleDateString()}
                 />
                 {org.updated_at && (
                   <InfoRow
                     icon={<Clock className="size-4" />}
                     label="Last Updated"
-                    value={new Date(org.updated_at).toLocaleString()}
+                    value={parseApiDate(org.updated_at).toLocaleString()}
                   />
                 )}
               </CardContent>
@@ -578,7 +579,7 @@ function OrganizationDetailContent() {
                             </div>
                             <div className="text-muted-foreground text-xs">
                               {member.email && `${member.email} | `}Joined{' '}
-                              {new Date(member.joined_at).toLocaleDateString()}
+                              {parseApiDate(member.joined_at).toLocaleDateString()}
                             </div>
                           </div>
                         </div>

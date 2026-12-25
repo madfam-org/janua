@@ -16,6 +16,7 @@ import {
   Clock
 } from 'lucide-react'
 import { listAuditLogs, getAuditStats, listAuditActions, exportAuditLogs } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 interface AuditLog {
   id: string
@@ -124,7 +125,7 @@ export function AuditList() {
   }
 
   const formatDateTime = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',
@@ -136,7 +137,7 @@ export function AuditList() {
   }
 
   const formatTimeAgo = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     const now = new Date()
     const diffMs = now.getTime() - date.getTime()
     const diffMins = Math.floor(diffMs / 60000)

@@ -31,6 +31,7 @@ import {
   ShieldOff,
 } from 'lucide-react'
 import { listPolicies, createPolicy, updatePolicy, deletePolicy, evaluatePolicy } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -852,7 +853,7 @@ export default function PoliciesPage() {
                           {policy.rules_count}
                         </td>
                         <td className="text-muted-foreground hidden py-3 pr-4 text-sm lg:table-cell">
-                          {new Date(policy.created_at).toLocaleDateString()}
+                          {parseApiDate(policy.created_at).toLocaleDateString()}
                         </td>
                         <td className="py-3 text-right">
                           <div className="flex items-center justify-end gap-1">

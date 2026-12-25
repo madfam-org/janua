@@ -27,6 +27,7 @@ import {
   getScimStatus,
   regenerateScimToken,
 } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.janua.dev'
 
@@ -435,7 +436,7 @@ export default function SCIMSettingsPage() {
                           )}
                           {op.synced_at && (
                             <span className="text-muted-foreground text-xs">
-                              {new Date(op.synced_at).toLocaleString()}
+                              {parseApiDate(op.synced_at).toLocaleString()}
                             </span>
                           )}
                         </div>

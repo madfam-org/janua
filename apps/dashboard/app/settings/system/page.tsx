@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { getCorsOrigins, addCorsOrigin, deleteCorsOrigin, getSystemSettings, updateSystemSetting } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
+import { parseApiDate } from '@/lib/dates'
 
 interface CorsOrigin {
   id: string
@@ -319,7 +320,7 @@ export default function SystemSettingsPage() {
                     <div>
                       <code className="text-sm font-medium">{origin.origin}</code>
                       <p className="text-muted-foreground text-xs">
-                        Added {new Date(origin.created_at).toLocaleDateString()}
+                        Added {parseApiDate(origin.created_at).toLocaleDateString()}
                       </p>
                     </div>
                     <Button

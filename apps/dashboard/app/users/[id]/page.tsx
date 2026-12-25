@@ -39,6 +39,7 @@ import { getUserDetail, getUserSessions, getUserOrganizations, suspendUser, reac
 import { StatusBadge } from '@/components/users/status-badge'
 import { RoleBadge } from '@/components/users/role-badge'
 import type { UserStatus, UserRole } from '@/components/users/types'
+import { parseApiDate } from '@/lib/dates'
 
 interface UserDetail {
   id: string
@@ -316,11 +317,11 @@ function UserDetailContent() {
                 {user.phone_number && (
                   <InfoRow icon={<Smartphone className="size-4" />} label="Phone" value={user.phone_number} />
                 )}
-                <InfoRow icon={<Calendar className="size-4" />} label="Created" value={new Date(user.created_at).toLocaleDateString()} />
+                <InfoRow icon={<Calendar className="size-4" />} label="Created" value={parseApiDate(user.created_at).toLocaleDateString()} />
                 <InfoRow
                   icon={<Clock className="size-4" />}
                   label="Last Sign In"
-                  value={user.last_sign_in || user.last_login ? new Date(user.last_sign_in || user.last_login!).toLocaleString() : 'Never'}
+                  value={user.last_sign_in || user.last_login ? parseApiDate(user.last_sign_in || user.last_login!).toLocaleString() : 'Never'}
                 />
               </CardContent>
             </Card>
@@ -392,7 +393,7 @@ function UserDetailContent() {
                             {session.browser || 'Unknown Browser'} on {session.os || session.device_type || 'Unknown Device'}
                           </div>
                           <div className="text-muted-foreground text-xs">
-                            IP: {session.ip_address} | Last active: {new Date(session.last_active_at || session.created_at).toLocaleString()}
+                            IP: {session.ip_address} | Last active: {parseApiDate(session.last_active_at || session.created_at).toLocaleString()}
                           </div>
                         </div>
                         {session.is_current && (
@@ -437,7 +438,7 @@ function UserDetailContent() {
                         <div>
                           <div className="text-sm font-medium">{org.name}</div>
                           <div className="text-muted-foreground text-xs">
-                            {org.slug} | Joined {new Date(org.joined_at).toLocaleDateString()}
+                            {org.slug} | Joined {parseApiDate(org.joined_at).toLocaleDateString()}
                           </div>
                         </div>
                       </div>

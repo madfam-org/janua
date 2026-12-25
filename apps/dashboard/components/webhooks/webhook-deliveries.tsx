@@ -22,6 +22,7 @@ import {
   ChevronRight,
 } from 'lucide-react'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 interface WebhookDelivery {
   id: string
@@ -107,7 +108,7 @@ export function WebhookDeliveries({ endpointId, open, onOpenChange }: WebhookDel
   }
 
   const formatDateTime = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     return date.toLocaleString('en-US', {
       year: 'numeric',
       month: 'short',

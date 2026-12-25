@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useAuditStream, type ConnectionStatus } from '@/hooks/use-audit-stream'
 import type { AuditLog } from '@/lib/api'
+import { parseApiDate } from '@/lib/dates'
 
 const STATUS_CONFIG: Record<ConnectionStatus, { label: string; color: string; icon: typeof Wifi }> = {
   connecting: { label: 'Connecting...', color: 'bg-yellow-500', icon: Loader2 },
@@ -30,7 +31,7 @@ interface EventFilterState {
 
 function formatTime(iso: string): string {
   try {
-    return new Date(iso).toLocaleTimeString()
+    return parseApiDate(iso).toLocaleTimeString()
   } catch {
     return iso
   }

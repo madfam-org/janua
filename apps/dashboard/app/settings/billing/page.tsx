@@ -24,6 +24,7 @@ import { getBillingCurrent, getInvoices, getPaymentMethods, createCheckout } fro
 import { useAuth } from '@/lib/auth'
 import { SALES_CONTACT_URL, isContactSalesPlan } from '@/lib/billing-plans'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 /** Roles allowed to initiate billing changes (mirrors the checkout API's owner/admin check). */
 const BILLING_ROLES: string[] = ['owner', 'admin']
@@ -47,7 +48,7 @@ async function resolveBillableOrganizationId(): Promise<string | null> {
 /** Format an ISO date string, returning a dash for null/undefined/invalid values. */
 function formatBillingDate(value: string | null | undefined): string {
   if (!value) return '—'
-  const date = new Date(value)
+  const date = parseApiDate(value)
   if (Number.isNaN(date.getTime())) return '—'
   return date.toLocaleDateString()
 }

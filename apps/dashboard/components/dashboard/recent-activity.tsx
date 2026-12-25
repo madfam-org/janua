@@ -3,6 +3,7 @@
 import { Avatar as _Avatar } from '@radix-ui/react-avatar'
 import { useState, useEffect } from 'react'
 import { januaClient } from '@/lib/janua-client'
+import { parseApiDate } from '@/lib/dates'
 
 interface Activity {
   id: string
@@ -100,7 +101,7 @@ export function RecentActivity() {
   }
 
   const formatTimeAgo = (dateString: string): string => {
-    const date = new Date(dateString)
+    const date = parseApiDate(dateString)
     const now = new Date()
     const diffMs = now.getTime() - date.getTime()
     const diffMins = Math.floor(diffMs / 60000)
