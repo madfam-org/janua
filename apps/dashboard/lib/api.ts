@@ -9,46 +9,69 @@ import { januaClient } from './janua-client'
 
 // ─── Policies ───────────────────────────────────────────────────────────────
 
+/** A policy as the API returns it (`PolicyResponse`). */
 export interface Policy {
   id: string
+  organization_id: string | null
   name: string
-  description?: string
+  description: string | null
   effect: 'allow' | 'deny'
-  resource: string
+  enabled: boolean
+  target_type: 'user' | 'role' | 'organization' | 'global' | null
+  resource_type: string | null
+  /** A wildcard pattern such as `documents:*`. Null applies to every resource. */
+  resource_pattern: string | null
+  /** Exact action names. An empty list applies to every action. */
   actions: string[]
-  conditions?: Record<string, unknown>
-  is_active: boolean
+  conditions: Record<string, unknown>
   created_at: string
   updated_at: string
 }
 
-export interface PolicyCreateRequest {
+export interface PolicyInput {
   name: string
-  description?: string
+  description: string | null
   effect: 'allow' | 'deny'
-  resource: string
+  resource_pattern: string | null
   actions: string[]
-  conditions?: Record<string, unknown>
+  conditions: Record<string, unknown>
 }
 
 export interface PolicyEvaluateRequest {
-  user_id?: string
-  resource: string
+  resource_type: string
+  resource_id?: string
   action: string
   context?: Record<string, unknown>
 }
 
+export interface PolicyEvaluation {
+  allowed: boolean
+  /** Ids of the policies that matched. */
+  matched_policies: string[]
+  denied_by: string | null
+  reason: string | null
+}
+
+// The API serves collections with a trailing slash. Without it, it redirects
+// to an address the browser blocks, and the call fails.
 export async function listPolicies(): Promise<Policy[]> {
-  const response = await januaClient.http.get<Policy[]>('/api/v1/policies')
+  const response = await januaClient.http.get<Policy[]>('/api/v1/policies/')
   return response.data
 }
 
-export async function createPolicy(data: PolicyCreateRequest): Promise<Policy> {
-  const response = await januaClient.http.post<Policy>('/api/v1/policies', data)
+/**
+ * Create a policy for a whole organization. The API applies a policy only when
+ * it has a target, so one created without `target_type` never takes effect.
+ */
+export async function createPolicy(data: PolicyInput & { organization_id: string }): Promise<Policy> {
+  const response = await januaClient.http.post<Policy>('/api/v1/policies/', {
+    ...data,
+    target_type: 'organization',
+  })
   return response.data
 }
 
-export async function updatePolicy(id: string, data: Partial<PolicyCreateRequest>): Promise<Policy> {
+export async function updatePolicy(id: string, data: Partial<PolicyInput>): Promise<Policy> {
   const response = await januaClient.http.patch<Policy>(`/api/v1/policies/${id}`, data)
   return response.data
 }
@@ -58,8 +81,8 @@ export async function deletePolicy(id: string): Promise<{ message: string }> {
   return response.data
 }
 
-export async function evaluatePolicy(data: PolicyEvaluateRequest): Promise<{ allowed: boolean; reason?: string }> {
-  const response = await januaClient.http.post<{ allowed: boolean; reason?: string }>('/api/v1/policies/evaluate', data)
+export async function evaluatePolicy(data: PolicyEvaluateRequest): Promise<PolicyEvaluation> {
+  const response = await januaClient.http.post<PolicyEvaluation>('/api/v1/policies/evaluate', data)
   return response.data
 }
 
@@ -574,8 +597,8 @@ export async function getAuditStats(): Promise<AuditStats> {
 }
 
 export async function listAuditActions(): Promise<string[]> {
-  const response = await januaClient.http.get<string[]>('/api/v1/audit-logs/actions/list')
-  return response.data
+  const response = await januaClient.http.get<{ actions: string[] }>('/api/v1/audit-logs/actions/list')
+  return response.data.actions
 }
 
 export async function exportAuditLogs(params?: Record<string, string>): Promise<Blob> {
@@ -674,20 +697,20 @@ export async function deleteUser(userId: string): Promise<{ message: string }> {
 
 // ─── Devices ────────────────────────────────────────────────────────────────
 
-export interface Device {
+/** A trusted device as the API returns it (`TrustedDeviceResponse`). */
+export interface TrustedDevice {
   id: string
-  name: string
-  type: string
-  browser?: string
-  os?: string
-  is_trusted: boolean
-  last_active_at: string
+  device_name: string
+  last_ip_address: string | null
+  last_location: string | null
+  last_used_at: string | null
   created_at: string
+  is_current_device: boolean
 }
 
-export async function listDevices(): Promise<Device[]> {
-  const response = await januaClient.http.get<Device[]>('/api/v1/devices')
-  return response.data
+export async function listDevices(): Promise<TrustedDevice[]> {
+  const response = await januaClient.http.get<{ trusted_devices: TrustedDevice[] }>('/api/v1/devices/')
+  return response.data.trusted_devices
 }
 
 export async function trustDevice(data: { device_id?: string }): Promise<{ message: string }> {
@@ -702,16 +725,16 @@ export async function revokeDevice(deviceId: string): Promise<{ message: string 
 
 // ─── Passkeys ───────────────────────────────────────────────────────────────
 
+/** A passkey as the API returns it (`PasskeyResponse`). */
 export interface PasskeyInfo {
   id: string
-  name: string
-  credential_id: string
+  name: string | null
   created_at: string
-  last_used_at?: string
+  last_used_at: string | null
 }
 
 export async function listPasskeys(): Promise<PasskeyInfo[]> {
-  const response = await januaClient.http.get<PasskeyInfo[]>('/api/v1/passkeys')
+  const response = await januaClient.http.get<PasskeyInfo[]>('/api/v1/passkeys/')
   return response.data
 }
 
@@ -824,7 +847,20 @@ export async function regenerateScimToken(orgId: string): Promise<{ token: strin
   return response.data
 }
 
-// ─── Invitations (simple wrappers — API resolves org context server-side) ───
+// ─── Organizations ──────────────────────────────────────────────────────────
+
+export interface MyOrganization {
+  id: string
+  name: string
+}
+
+/** The organizations the signed-in user belongs to. */
+export async function listMyOrganizations(): Promise<MyOrganization[]> {
+  const data = await januaClient.organizations.list({ per_page: 100 })
+  return data.organizations
+}
+
+// ─── Invitations ────────────────────────────────────────────────────────────
 
 export interface InvitationInfo {
   id: string
@@ -838,15 +874,26 @@ export interface InvitationInfo {
   invited_by?: string
   invited_by_email?: string
   invite_url?: string
+  /** False when the API could not confirm that the email left. */
+  email_sent?: boolean
 }
 
-export async function fetchInvitations(): Promise<{ invitations: InvitationInfo[]; total: number }> {
-  const response = await januaClient.http.get<{ invitations: InvitationInfo[]; total: number }>('/api/v1/invitations')
+export interface InvitationList {
+  invitations: InvitationInfo[]
+  total: number
+  pending_count: number
+  accepted_count: number
+  expired_count: number
+}
+
+export async function fetchInvitations(): Promise<InvitationList> {
+  const response = await januaClient.http.get<InvitationList>('/api/v1/invitations/')
   return response.data
 }
 
-export async function sendInvitation(data: { email: string; role?: string; message?: string }): Promise<InvitationInfo> {
-  const response = await januaClient.http.post<InvitationInfo>('/api/v1/invitations', data)
+/** Creates the invitation and emails it to `email`. */
+export async function sendInvitation(data: { organization_id: string; email: string; role?: string; message?: string }): Promise<InvitationInfo> {
+  const response = await januaClient.http.post<InvitationInfo>('/api/v1/invitations/', data)
   return response.data
 }
 

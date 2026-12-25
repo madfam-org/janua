@@ -58,13 +58,13 @@ export function AuditList() {
     fetchAvailableActions()
   }, [])
 
-  const fetchLogs = async (append = false) => {
+  const fetchLogs = async (append = false, action = selectedAction) => {
     try {
       if (!append) setLoading(true)
       setError(null)
 
       const params: Record<string, string> = { limit: '50' }
-      if (selectedAction) params.action = selectedAction
+      if (action) params.action = action
       if (cursor && append) params.cursor = cursor
 
       const data = await listAuditLogs(params)
@@ -100,8 +100,7 @@ export function AuditList() {
 
   const fetchAvailableActions = async () => {
     try {
-      const data = await listAuditActions()
-      setAvailableActions(Array.isArray(data) ? data : [])
+      setAvailableActions(await listAuditActions())
     } catch (err) {
       console.error('Failed to fetch available actions:', err)
     }
@@ -261,14 +260,16 @@ export function AuditList() {
       {showFilters && (
         <div className="bg-muted/30 space-y-3 rounded-lg p-4">
           <div className="flex items-center gap-4">
-            <label className="text-sm font-medium">Action Type:</label>
+            <label htmlFor="audit-action" className="text-sm font-medium">Action Type:</label>
             <select
-              className="rounded-md border px-3 py-1.5 text-sm"
+              id="audit-action"
+              className="bg-background rounded-md border px-3 py-1.5 text-sm"
               value={selectedAction}
               onChange={(e) => {
                 setSelectedAction(e.target.value)
                 setCursor(null)
-                fetchLogs()
+                // State is not updated yet here, so pass the new choice on.
+                fetchLogs(false, e.target.value)
               }}
             >
               <option value="">All Actions</option>

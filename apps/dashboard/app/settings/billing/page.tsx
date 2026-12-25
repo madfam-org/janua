@@ -25,6 +25,7 @@ import { useAuth } from '@/lib/auth'
 import { SALES_CONTACT_URL, isContactSalesPlan } from '@/lib/billing-plans'
 import { januaClient } from '@/lib/janua-client'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 /** Roles allowed to initiate billing changes (mirrors the checkout API's owner/admin check). */
 const BILLING_ROLES: string[] = ['owner', 'admin']
@@ -37,8 +38,15 @@ const BILLING_ROLES: string[] = ['owner', 'admin']
  * the user can actually upgrade, so we pick from the user's org memberships.
  */
 async function resolveBillableOrganizationId(): Promise<string | null> {
-  const orgs = await januaClient.organizations.listOrganizations()
-  if (!Array.isArray(orgs) || orgs.length === 0) return null
+  const answer: unknown = await januaClient.organizations.listOrganizations()
+  // The API wraps the list and leaves out the caller's role in each one.
+  const orgs = (
+    Array.isArray(answer) ? answer : ((answer as { organizations?: unknown[] })?.organizations ?? [])
+  ) as { id: string; is_owner?: boolean; user_role?: string }[]
+  if (orgs.length === 0) return null
+  if (orgs.every((org) => org.is_owner === undefined && !org.user_role)) {
+    throw new Error('Your role in your organization could not be confirmed, so the upgrade was not started.')
+  }
   const billable = orgs.find(
     (org) => org.is_owner || (org.user_role && BILLING_ROLES.includes(org.user_role))
   )
@@ -210,6 +218,7 @@ export default function BillingPage() {
   const [subscription, setSubscription] = useState<Subscription | null>(null)
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([])
+  const [failed, setFailed] = useState({ invoices: false, paymentMethods: false })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -262,6 +271,7 @@ export default function BillingPage() {
         })
       }
 
+      setFailed({ invoices: invResult.status === 'rejected', paymentMethods: false })
       if (invResult.status === 'fulfilled') {
         const data = invResult.value
         setInvoices(Array.isArray(data) ? data as unknown as Invoice[] : (data as unknown as { invoices?: Invoice[] }).invoices || [])
@@ -271,8 +281,9 @@ export default function BillingPage() {
       try {
         const data = await getPaymentMethods()
         setPaymentMethods(Array.isArray(data) ? data as unknown as PaymentMethod[] : (data as unknown as { payment_methods?: PaymentMethod[] }).payment_methods || [])
-      } catch {
-        // Payment methods may not exist yet
+      } catch (err) {
+        console.error('Failed to fetch payment methods:', err)
+        setFailed((prev) => ({ ...prev, paymentMethods: true }))
       }
     } catch (err) {
       console.error('Failed to fetch billing data:', err)
@@ -578,7 +589,9 @@ export default function BillingPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {paymentMethods.length === 0 ? (
+            {failed.paymentMethods ? (
+              <LoadFailed what="Your payment methods" onRetry={fetchBillingData} />
+            ) : paymentMethods.length === 0 ? (
               <div className="py-6 text-center">
                 <CreditCard className="text-muted-foreground mx-auto size-8" />
                 <p className="text-muted-foreground mt-2 text-sm">
@@ -628,7 +641,9 @@ export default function BillingPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {invoices.length === 0 ? (
+            {failed.invoices ? (
+              <LoadFailed what="Your invoices" onRetry={fetchBillingData} />
+            ) : invoices.length === 0 ? (
               <div className="py-6 text-center">
                 <Download className="text-muted-foreground mx-auto size-8" />
                 <p className="text-muted-foreground mt-2 text-sm">No invoices yet</p>

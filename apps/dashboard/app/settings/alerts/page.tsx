@@ -36,6 +36,7 @@ import {
 } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 interface Alert {
   id: string
@@ -87,6 +88,7 @@ export default function AlertsPage() {
   const [activeAlerts, setActiveAlerts] = useState<Alert[]>([])
   const [channels, setChannels] = useState<AlertChannel[]>([])
   const [rules, setRules] = useState<AlertRule[]>([])
+  const [failed, setFailed] = useState({ alerts: false, channels: false, rules: false })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -120,10 +122,15 @@ export default function AlertsPage() {
       setError(null)
 
       const [alertsData, channelsData, rulesData] = await Promise.all([
-        getActiveAlerts().catch(() => []),
-        getAlertChannels().catch(() => []),
-        getAlertRules().catch(() => []),
+        getActiveAlerts().catch(() => null),
+        getAlertChannels().catch(() => null),
+        getAlertRules().catch(() => null),
       ])
+      setFailed({
+        alerts: !Array.isArray(alertsData),
+        channels: !Array.isArray(channelsData),
+        rules: !Array.isArray(rulesData),
+      })
 
       setActiveAlerts(Array.isArray(alertsData) ? alertsData as unknown as Alert[] : [])
       setChannels(Array.isArray(channelsData) ? channelsData as unknown as AlertChannel[] : [])
@@ -346,7 +353,9 @@ export default function AlertsPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {activeAlerts.length === 0 ? (
+            {failed.alerts ? (
+              <LoadFailed what="Active alerts" onRetry={fetchAlertData} />
+            ) : activeAlerts.length === 0 ? (
               <div className="py-8 text-center">
                 <CheckCircle2 className="mx-auto size-12 text-green-500" />
                 <h3 className="mt-4 text-lg font-medium">No active alerts</h3>
@@ -481,7 +490,9 @@ export default function AlertsPage() {
               </Card>
             )}
 
-            {channels.length === 0 && !showChannelForm ? (
+            {failed.channels ? (
+              <LoadFailed what="Notification channels" onRetry={fetchAlertData} />
+            ) : channels.length === 0 && !showChannelForm ? (
               <div className="py-6 text-center">
                 <Mail className="text-muted-foreground mx-auto size-8" />
                 <p className="text-muted-foreground mt-2 text-sm">
@@ -685,7 +696,9 @@ export default function AlertsPage() {
               </Card>
             )}
 
-            {rules.length === 0 && !showRuleForm ? (
+            {failed.rules ? (
+              <LoadFailed what="Alert rules" onRetry={fetchAlertData} />
+            ) : rules.length === 0 && !showRuleForm ? (
               <div className="py-6 text-center">
                 <Settings className="text-muted-foreground mx-auto size-8" />
                 <p className="text-muted-foreground mt-2 text-sm">

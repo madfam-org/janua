@@ -47,7 +47,7 @@ export class Organizations {
       throw new ValidationError('Invalid billing email format');
     }
 
-    const response = await this.http.post<Organization>('/api/v1/organizations', request);
+    const response = await this.http.post<Organization>('/api/v1/organizations/', request);
     return response.data;
   }
 
@@ -55,7 +55,7 @@ export class Organizations {
    * List user's organizations
    */
   async listOrganizations(): Promise<Organization[]> {
-    const response = await this.http.get<Organization[]>('/api/v1/organizations');
+    const response = await this.http.get<Organization[]>('/api/v1/organizations/');
     return response.data;
   }
 
@@ -563,7 +563,7 @@ export class Organizations {
   }
 
   async list(params?: OrganizationListParams): Promise<any> {
-    const response = await this.http.get('/api/v1/organizations', {
+    const response = await this.http.get('/api/v1/organizations/', {
       params: params || {}
     });
     return response.data;

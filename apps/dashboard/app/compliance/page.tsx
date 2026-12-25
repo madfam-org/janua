@@ -18,6 +18,7 @@ import {
   ConsentRecords,
   PrivacyRightsInfo,
 } from './components'
+import { LoadFailed } from '@/components/load-failed'
 
 export default function CompliancePage() {
   const [loading, setLoading] = useState(true)
@@ -26,6 +27,7 @@ export default function CompliancePage() {
   const [requests, setRequests] = useState<DataSubjectRequest[]>([])
   const [consents, setConsents] = useState<ConsentRecord[]>([])
   const [preferences, setPreferences] = useState<Partial<PrivacyPreferences>>({})
+  const [failed, setFailed] = useState({ requests: false, consents: false, preferences: false })
   const [submitting, setSubmitting] = useState(false)
   const [activeTab, setActiveTab] = useState('privacy')
 
@@ -66,14 +68,19 @@ export default function CompliancePage() {
 
       // Fetch DSR requests, consent records, and privacy preferences in parallel
       const [requestsData, consentsData, prefsData] = await Promise.all([
-        getDataSubjectRequests().catch(() => []),
-        getConsents().catch(() => []),
-        getPrivacySettings().catch(() => ({})),
+        getDataSubjectRequests().catch(() => null),
+        getConsents().catch(() => null),
+        getPrivacySettings().catch(() => null),
       ])
+      setFailed({
+        requests: !Array.isArray(requestsData),
+        consents: !Array.isArray(consentsData),
+        preferences: prefsData === null,
+      })
 
       setRequests(Array.isArray(requestsData) ? requestsData as unknown as DataSubjectRequest[] : [])
       setConsents(Array.isArray(consentsData) ? consentsData as unknown as ConsentRecord[] : [])
-      const prefs = (prefsData as Record<string, unknown>).preferences || prefsData || {}
+      const prefs = (prefsData as Record<string, unknown> | null)?.preferences || prefsData || {}
       setPreferences(prefs as Partial<PrivacyPreferences>)
     } catch (err) {
       console.error('Failed to fetch compliance data:', err)
@@ -196,12 +203,17 @@ export default function CompliancePage() {
 
           {/* Privacy Settings Tab */}
           <TabsContent value="privacy" className="space-y-6">
-            <PrivacySettingsSection
-              preferences={localPrefs}
-              onPreferencesChange={setLocalPrefs}
-              onSave={handleSavePrivacySettings}
-              saving={submitting}
-            />
+            {/* Saving defaults over settings that did not load would lose them. */}
+            {failed.preferences ? (
+              <LoadFailed what="Your privacy settings" onRetry={fetchData} />
+            ) : (
+              <PrivacySettingsSection
+                preferences={localPrefs}
+                onPreferencesChange={setLocalPrefs}
+                onSave={handleSavePrivacySettings}
+                saving={submitting}
+              />
+            )}
           </TabsContent>
 
           {/* Data Requests Tab */}
@@ -214,12 +226,17 @@ export default function CompliancePage() {
               onSubmit={handleSubmitDSR}
               submitting={submitting}
             />
-            <RequestHistory requests={requests} onRefresh={fetchData} />
+            <RequestHistory requests={requests} failed={failed.requests} onRefresh={fetchData} />
           </TabsContent>
 
           {/* Consent Management Tab */}
           <TabsContent value="consent" className="space-y-6">
-            <ConsentRecords consents={consents} onWithdraw={handleWithdrawConsent} />
+            <ConsentRecords
+              consents={consents}
+              failed={failed.consents}
+              onRetry={fetchData}
+              onWithdraw={handleWithdrawConsent}
+            />
             <PrivacyRightsInfo />
           </TabsContent>
         </Tabs>

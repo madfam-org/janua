@@ -30,56 +30,35 @@ import {
   ShieldCheck,
   ShieldOff,
 } from 'lucide-react'
-import { listPolicies, createPolicy, updatePolicy, deletePolicy, evaluatePolicy } from '@/lib/api'
+import {
+  listPolicies,
+  createPolicy,
+  updatePolicy,
+  deletePolicy,
+  evaluatePolicy,
+  type Policy,
+  type PolicyEvaluation,
+} from '@/lib/api'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
+import { OrganizationField } from '@/components/organizations/organization-field'
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-interface Policy {
-  id: string
-  name: string
-  description: string | null
-  type: 'rbac' | 'abac' | 'custom'
-  effect: 'allow' | 'deny'
-  conditions: Record<string, unknown> | null
-  resources: string[]
-  actions: string[]
-  is_active: boolean
-  rules_count: number
-  created_at: string
-  updated_at: string | null
-}
-
 interface PolicyFormData {
   name: string
   description: string
-  type: 'rbac' | 'abac' | 'custom'
-  effect: 'allow' | 'deny'
+  effect: Policy['effect']
   conditions: string
-  resources: string
+  resourcePattern: string
   actions: string
-}
-
-interface EvaluationResult {
-  allowed: boolean
-  policy_id: string
-  policy_name: string
-  effect: string
-  matched_rules: number
-  details: string | null
 }
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
-
-const POLICY_TYPES: { value: Policy['type']; label: string }[] = [
-  { value: 'rbac', label: 'RBAC' },
-  { value: 'abac', label: 'ABAC' },
-  { value: 'custom', label: 'Custom' },
-]
 
 const POLICY_EFFECTS: { value: Policy['effect']; label: string }[] = [
   { value: 'allow', label: 'Allow' },
@@ -89,27 +68,15 @@ const POLICY_EFFECTS: { value: Policy['effect']; label: string }[] = [
 const DEFAULT_FORM: PolicyFormData = {
   name: '',
   description: '',
-  type: 'rbac',
   effect: 'allow',
   conditions: '{}',
-  resources: '',
+  resourcePattern: '',
   actions: '',
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function policyTypeBadge(type: Policy['type']) {
-  const variants: Record<Policy['type'], 'default' | 'secondary' | 'outline'> = {
-    rbac: 'default',
-    abac: 'secondary',
-    custom: 'outline',
-  }
-  return (
-    <Badge variant={variants[type]}>{type.toUpperCase()}</Badge>
-  )
-}
 
 function statusBadge(active: boolean) {
   return active ? (
@@ -130,7 +97,7 @@ function effectBadge(effect: Policy['effect']) {
 function parseJsonSafe(str: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(str)
-    return typeof parsed === 'object' && parsed !== null ? parsed : null
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -202,6 +169,7 @@ function PolicyFormDialog({
   const isEdit = !!editPolicy
 
   const [form, setForm] = useState<PolicyFormData>(DEFAULT_FORM)
+  const [organizationId, setOrganizationId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -211,12 +179,9 @@ function PolicyFormDialog({
         setForm({
           name: editPolicy.name,
           description: editPolicy.description || '',
-          type: editPolicy.type,
           effect: editPolicy.effect,
-          conditions: editPolicy.conditions
-            ? JSON.stringify(editPolicy.conditions, null, 2)
-            : '{}',
-          resources: editPolicy.resources.join(', '),
+          conditions: JSON.stringify(editPolicy.conditions, null, 2),
+          resourcePattern: editPolicy.resource_pattern || '',
           actions: editPolicy.actions.join(', '),
         })
       } else {
@@ -236,8 +201,13 @@ function PolicyFormDialog({
       return
     }
 
-    const conditions = parseJsonSafe(form.conditions)
-    if (form.conditions.trim() !== '{}' && conditions === null) {
+    if (!isEdit && !organizationId) {
+      setError('Choose the organization this policy applies to')
+      return
+    }
+
+    const conditions = parseJsonSafe(form.conditions.trim() || '{}')
+    if (conditions === null) {
       setError('Conditions must be valid JSON')
       return
     }
@@ -249,13 +219,9 @@ function PolicyFormDialog({
       const body = {
         name: form.name.trim(),
         description: form.description.trim() || null,
-        type: form.type,
         effect: form.effect,
-        conditions: conditions || {},
-        resources: form.resources
-          .split(',')
-          .map((r) => r.trim())
-          .filter(Boolean),
+        conditions,
+        resource_pattern: form.resourcePattern.trim() || null,
         actions: form.actions
           .split(',')
           .map((a) => a.trim())
@@ -263,9 +229,9 @@ function PolicyFormDialog({
       }
 
       if (isEdit) {
-        await updatePolicy(editPolicy.id, body as unknown as Parameters<typeof updatePolicy>[1])
+        await updatePolicy(editPolicy.id, body)
       } else {
-        await createPolicy(body as unknown as Parameters<typeof createPolicy>[0])
+        await createPolicy({ ...body, organization_id: organizationId })
       }
 
       onSuccess()
@@ -292,6 +258,14 @@ function PolicyFormDialog({
             </div>
           )}
 
+          {!isEdit && (
+            <OrganizationField
+              id="policy_organization"
+              value={organizationId}
+              onChange={setOrganizationId}
+            />
+          )}
+
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="policy_name">Name</Label>
@@ -315,22 +289,6 @@ function PolicyFormDialog({
 
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2">
-              <Label htmlFor="policy_type">Type</Label>
-              <select
-                id="policy_type"
-                value={form.type}
-                onChange={(e) => updateField('type', e.target.value as Policy['type'])}
-                className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-10 w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                aria-label="Policy type"
-              >
-                {POLICY_TYPES.map((t) => (
-                  <option key={t.value} value={t.value}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-2">
               <Label htmlFor="policy_effect">Effect</Label>
               <select
                 id="policy_effect"
@@ -346,19 +304,18 @@ function PolicyFormDialog({
                 ))}
               </select>
             </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="policy_resources">Resources (comma-separated)</Label>
-            <Input
-              id="policy_resources"
-              value={form.resources}
-              onChange={(e) => updateField('resources', e.target.value)}
-              placeholder="e.g., users, organizations, settings"
-            />
-            <p className="text-muted-foreground text-xs">
-              Resource identifiers this policy applies to. Use * for all resources.
-            </p>
+            <div className="space-y-2">
+              <Label htmlFor="policy_resource">Resource</Label>
+              <Input
+                id="policy_resource"
+                value={form.resourcePattern}
+                onChange={(e) => updateField('resourcePattern', e.target.value)}
+                placeholder="e.g., documents:*"
+              />
+              <p className="text-muted-foreground text-xs">
+                Use * as a wildcard. Leave empty for every resource.
+              </p>
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -367,10 +324,10 @@ function PolicyFormDialog({
               id="policy_actions"
               value={form.actions}
               onChange={(e) => updateField('actions', e.target.value)}
-              placeholder="e.g., read, write, delete, admin"
+              placeholder="e.g., read, write, delete"
             />
             <p className="text-muted-foreground text-xs">
-              Actions that this policy controls. Use * for all actions.
+              Exact action names. Leave empty for every action.
             </p>
           </div>
 
@@ -382,11 +339,12 @@ function PolicyFormDialog({
               onChange={(e) => updateField('conditions', e.target.value)}
               rows={6}
               className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-              placeholder='{"role": "admin", "ip_range": "10.0.0.0/8"}'
+              placeholder='{"mfa_required": true, "attributes": {"department": "finance"}}'
               aria-label="Policy conditions in JSON format"
             />
             <p className="text-muted-foreground text-xs">
-              JSON object defining additional conditions for policy evaluation.
+              The policy applies only when all of these hold. Janua reads ip_range, time_window,
+              mfa_required and attributes, and ignores any other key.
             </p>
           </div>
 
@@ -418,31 +376,29 @@ function EvaluationDialog({
   onOpenChange: (open: boolean) => void
   policies: Policy[]
 }) {
-  const [selectedPolicyId, setSelectedPolicyId] = useState('')
-  const [contextJson, setContextJson] = useState('{\n  "user_role": "admin",\n  "resource": "users",\n  "action": "read"\n}')
+  const [resource, setResource] = useState('')
+  const [action, setAction] = useState('')
+  const [contextJson, setContextJson] = useState('{}')
   const [evaluating, setEvaluating] = useState(false)
-  const [result, setResult] = useState<EvaluationResult | null>(null)
+  const [result, setResult] = useState<PolicyEvaluation | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     if (open) {
       setResult(null)
       setError(null)
-      if (policies.length > 0 && !selectedPolicyId) {
-        setSelectedPolicyId(policies[0].id)
-      }
     }
-  }, [open, policies, selectedPolicyId])
+  }, [open])
 
   const handleEvaluate = async () => {
-    if (!selectedPolicyId) {
-      setError('Please select a policy to evaluate')
+    if (!resource.trim() || !action.trim()) {
+      setError('Enter the resource and the action to test')
       return
     }
 
-    const context = parseJsonSafe(contextJson)
+    const context = parseJsonSafe(contextJson.trim() || '{}')
     if (context === null) {
-      setError('Context must be valid JSON')
+      setError('Context must be a valid JSON object')
       return
     }
 
@@ -451,11 +407,16 @@ function EvaluationDialog({
     setResult(null)
 
     try {
-      const data = await evaluatePolicy({
-        policy_id: selectedPolicyId,
-        context,
-      } as unknown as Parameters<typeof evaluatePolicy>[0]) as unknown as EvaluationResult
-      setResult(data)
+      // The API joins the two parts back as `type:id` before matching.
+      const [resourceType, ...rest] = resource.trim().split(':')
+      setResult(
+        await evaluatePolicy({
+          resource_type: resourceType,
+          resource_id: rest.join(':') || undefined,
+          action: action.trim(),
+          context,
+        })
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Evaluation failed')
     } finally {
@@ -463,13 +424,17 @@ function EvaluationDialog({
     }
   }
 
+  const matchedNames = (result?.matched_policies ?? []).map(
+    (id) => policies.find((policy) => policy.id === id)?.name ?? id
+  )
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Play className="size-5" />
-            Policy Evaluation Test
+            Test Policies
           </DialogTitle>
         </DialogHeader>
 
@@ -481,24 +446,29 @@ function EvaluationDialog({
             </div>
           )}
 
-          <div className="space-y-2">
-            <Label htmlFor="eval_policy">Select Policy</Label>
-            <select
-              id="eval_policy"
-              value={selectedPolicyId}
-              onChange={(e) => setSelectedPolicyId(e.target.value)}
-              className="border-input bg-background ring-offset-background focus-visible:ring-ring flex h-10 w-full rounded-md border px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-              aria-label="Select a policy to evaluate"
-            >
-              <option value="" disabled>
-                Choose a policy...
-              </option>
-              {policies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.type.toUpperCase()}, {p.effect})
-                </option>
-              ))}
-            </select>
+          <p className="text-muted-foreground text-sm">
+            Checks what your active policies decide for your own account.
+          </p>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="eval_resource">Resource</Label>
+              <Input
+                id="eval_resource"
+                value={resource}
+                onChange={(e) => setResource(e.target.value)}
+                placeholder="e.g., documents:123"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="eval_action">Action</Label>
+              <Input
+                id="eval_action"
+                value={action}
+                onChange={(e) => setAction(e.target.value)}
+                placeholder="e.g., read"
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -507,14 +477,14 @@ function EvaluationDialog({
               id="eval_context"
               value={contextJson}
               onChange={(e) => setContextJson(e.target.value)}
-              rows={8}
+              rows={5}
               className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex w-full rounded-md border px-3 py-2 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-              placeholder='{"user_role": "admin", "resource": "users", "action": "read"}'
+              placeholder='{"mfa_verified": true, "client_ip": "192.0.2.10"}'
               aria-label="Evaluation context in JSON format"
             />
             <p className="text-muted-foreground text-xs">
-              Provide a JSON object representing the request context to evaluate against the
-              selected policy.
+              Facts about the request that your conditions check, such as mfa_verified or
+              client_ip.
             </p>
           </div>
 
@@ -524,7 +494,7 @@ function EvaluationDialog({
             ) : (
               <Play className="mr-2 size-4" />
             )}
-            Evaluate Policy
+            Test
           </Button>
 
           {result && (
@@ -543,23 +513,17 @@ function EvaluationDialog({
                     ) : (
                       <ShieldOff className="size-8 text-red-600" />
                     )}
-                    <div>
-                      <h4 className="text-lg font-semibold">
-                        {result.allowed ? 'Allowed' : 'Denied'}
-                      </h4>
-                      <p className="text-muted-foreground text-sm">
-                        Policy: {result.policy_name} (effect: {result.effect})
-                      </p>
-                    </div>
+                    <h4 className="text-lg font-semibold">
+                      {result.allowed ? 'Allowed' : 'Denied'}
+                    </h4>
                   </div>
                   <div className="text-sm">
-                    <span className="text-muted-foreground">Matched rules:</span>{' '}
-                    <strong>{result.matched_rules}</strong>
+                    <span className="text-muted-foreground">Matching policies:</span>{' '}
+                    {matchedNames.length > 0 ? matchedNames.join(', ') : 'none'}
                   </div>
-                  {result.details && (
+                  {result.reason && (
                     <div className="text-sm">
-                      <span className="text-muted-foreground">Details:</span>{' '}
-                      {result.details}
+                      <span className="text-muted-foreground">Reason:</span> {result.reason}
                     </div>
                   )}
                 </div>
@@ -586,6 +550,7 @@ export default function PoliciesPage() {
   const [policies, setPolicies] = useState<Policy[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [search, setSearch] = useState('')
 
@@ -600,11 +565,11 @@ export default function PoliciesPage() {
     try {
       setLoading(true)
       setError(null)
-      const data = await listPolicies() as unknown as Policy[] | { items?: Policy[] }
-      setPolicies(Array.isArray(data) ? data : data.items || [])
+      setLoadError(null)
+      setPolicies(await listPolicies())
     } catch (err) {
       console.error('Failed to fetch policies:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load policies')
+      setLoadError(err instanceof Error ? err.message : 'Failed to load policies')
     } finally {
       setLoading(false)
     }
@@ -664,7 +629,7 @@ export default function PoliciesPage() {
       {/* Header */}
       <header className="border-b">
         <div className="container mx-auto p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center space-x-4">
               <Link
                 href="/settings"
@@ -677,14 +642,14 @@ export default function PoliciesPage() {
               <div>
                 <h1 className="text-2xl font-bold">Authorization Policies</h1>
                 <p className="text-muted-foreground text-sm">
-                  Manage RBAC, ABAC, and custom authorization policies
+                  Allow or deny actions on your organization&apos;s resources
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <Button variant="outline" onClick={() => setEvalOpen(true)}>
                 <Play className="mr-2 size-4" />
-                Test Policy
+                Test Policies
               </Button>
               <Button
                 onClick={() => {
@@ -774,7 +739,9 @@ export default function PoliciesPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {filteredPolicies.length === 0 && policies.length === 0 ? (
+            {loadError ? (
+              <LoadFailed what="Your policies" reason={loadError} onRetry={fetchPolicies} />
+            ) : filteredPolicies.length === 0 && policies.length === 0 ? (
               <div className="py-8 text-center">
                 <FileText className="text-muted-foreground mx-auto size-12" />
                 <h3 className="mt-4 text-lg font-medium">No policies yet</h3>
@@ -809,17 +776,17 @@ export default function PoliciesPage() {
                       <th className="text-muted-foreground hidden pb-3 pr-4 text-sm font-medium md:table-cell">
                         Description
                       </th>
-                      <th className="text-muted-foreground pb-3 pr-4 text-sm font-medium">Type</th>
+                      <th className="text-muted-foreground pb-3 pr-4 text-sm font-medium">Resource</th>
                       <th className="text-muted-foreground pb-3 pr-4 text-sm font-medium">Effect</th>
                       <th className="text-muted-foreground pb-3 pr-4 text-sm font-medium">Status</th>
                       <th className="text-muted-foreground hidden pb-3 pr-4 text-sm font-medium lg:table-cell">
-                        Rules
+                        Actions
                       </th>
                       <th className="text-muted-foreground hidden pb-3 pr-4 text-sm font-medium lg:table-cell">
                         Created
                       </th>
                       <th className="text-muted-foreground pb-3 text-right text-sm font-medium">
-                        Actions
+                        Manage
                       </th>
                     </tr>
                   </thead>
@@ -846,11 +813,13 @@ export default function PoliciesPage() {
                             {policy.description || '\u2014'}
                           </span>
                         </td>
-                        <td className="py-3 pr-4">{policyTypeBadge(policy.type)}</td>
+                        <td className="py-3 pr-4 font-mono text-sm">
+                          {policy.resource_pattern || <span className="font-sans">All</span>}
+                        </td>
                         <td className="py-3 pr-4">{effectBadge(policy.effect)}</td>
-                        <td className="py-3 pr-4">{statusBadge(policy.is_active)}</td>
+                        <td className="py-3 pr-4">{statusBadge(policy.enabled)}</td>
                         <td className="text-muted-foreground hidden py-3 pr-4 text-sm lg:table-cell">
-                          {policy.rules_count}
+                          {policy.actions.join(', ') || 'All'}
                         </td>
                         <td className="text-muted-foreground hidden py-3 pr-4 text-sm lg:table-cell">
                           {parseApiDate(policy.created_at).toLocaleDateString()}
@@ -899,21 +868,11 @@ export default function PoliciesPage() {
           </CardHeader>
           <CardContent className="text-muted-foreground space-y-4 text-sm">
             <div>
-              <h4 className="text-foreground mb-1 font-medium">Policy Types</h4>
-              <ul className="ml-4 list-disc space-y-1">
-                <li>
-                  <strong>RBAC</strong> (Role-Based Access Control) &mdash; Grant or deny access
-                  based on user roles within the organization.
-                </li>
-                <li>
-                  <strong>ABAC</strong> (Attribute-Based Access Control) &mdash; Fine-grained
-                  policies using attributes like IP address, time, department, and more.
-                </li>
-                <li>
-                  <strong>Custom</strong> &mdash; Flexible policies combining multiple evaluation
-                  strategies.
-                </li>
-              </ul>
+              <h4 className="text-foreground mb-1 font-medium">When a Policy Applies</h4>
+              <p>
+                A policy created here applies to everyone in its organization, when the resource,
+                the action and every condition match the request.
+              </p>
             </div>
             <div>
               <h4 className="text-foreground mb-1 font-medium">Policy Effects</h4>
@@ -925,9 +884,8 @@ export default function PoliciesPage() {
             <div>
               <h4 className="text-foreground mb-1 font-medium">Testing Policies</h4>
               <p>
-                Use the <strong>Test Policy</strong> button to evaluate a policy against a given
-                context before deploying changes. This helps verify that your policy rules behave
-                as expected.
+                Use the <strong>Test Policies</strong> button to see what your active policies
+                decide for a given resource and action, and which of them matched.
               </p>
             </div>
           </CardContent>

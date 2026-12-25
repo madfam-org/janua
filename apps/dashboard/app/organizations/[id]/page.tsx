@@ -43,6 +43,7 @@ import { januaClient } from '@/lib/janua-client'
 import { errorStatus } from '@/lib/app-roles-api'
 import { AdministeredApps } from '@/components/organizations/administered-apps'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 interface Organization {
   id: string
@@ -141,6 +142,7 @@ function OrganizationDetailContent() {
 
   const [org, setOrg] = useState<Organization | null>(null)
   const [members, setMembers] = useState<Member[]>([])
+  const [membersFailed, setMembersFailed] = useState(false)
   const [roles, setRoles] = useState<OrgRole[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -189,12 +191,14 @@ function OrganizationDetailContent() {
   }, [orgId])
 
   const fetchMembers = useCallback(async () => {
+    setMembersFailed(false)
     try {
       const data = await januaClient.organizations.listMembers(orgId) as unknown as Member[] | { items: Member[] }
       const items = Array.isArray(data) ? data : (data as { items: Member[] }).items || []
       setMembers(items)
-    } catch {
-      // Members fetch is optional
+    } catch (err) {
+      console.error('Failed to fetch members:', err)
+      setMembersFailed(true)
     }
   }, [orgId])
 
@@ -552,7 +556,9 @@ function OrganizationDetailContent() {
               )}
 
               {/* Members List */}
-              {members.length === 0 ? (
+              {membersFailed ? (
+                <LoadFailed what="The members" onRetry={fetchMembers} />
+              ) : members.length === 0 ? (
                 <p className="text-muted-foreground py-8 text-center">No members found</p>
               ) : (
                 <div className="space-y-3">

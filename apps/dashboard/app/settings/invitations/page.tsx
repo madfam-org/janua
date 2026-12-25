@@ -23,6 +23,8 @@ import {
 } from 'lucide-react'
 import { fetchInvitations as apiFetchInvitations, sendInvitation, resendInvitation as apiResendInvitation, revokeInvitation as apiRevokeInvitation, type InvitationInfo } from '@/lib/api'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
+import { OrganizationField } from '@/components/organizations/organization-field'
 
 type Invitation = InvitationInfo
 
@@ -45,7 +47,9 @@ export default function InvitationsPage() {
   const [stats, setStats] = useState<InvitationStats>({ total: 0, pending: 0, accepted: 0, expired: 0 })
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
-  const [_error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [sendNotice, setSendNotice] = useState<string | null>(null)
+  const [organizationId, setOrganizationId] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [newInvite, setNewInvite] = useState({ email: '', role: 'member', message: '' })
   const [showBulkUpload, setShowBulkUpload] = useState(false)
@@ -59,25 +63,19 @@ export default function InvitationsPage() {
   const fetchInvitations = async () => {
     try {
       setLoading(true)
-      setError(null)
+      setLoadError(null)
 
       const data = await apiFetchInvitations()
-      const invitationList = data.invitations || []
-      setInvitations(invitationList)
-
-      // Calculate stats
-      const pending = invitationList.filter((i: Invitation) => i.status === 'pending').length
-      const accepted = invitationList.filter((i: Invitation) => i.status === 'accepted').length
-      const expired = invitationList.filter((i: Invitation) => i.status === 'expired').length
+      setInvitations(data.invitations)
       setStats({
-        total: invitationList.length,
-        pending,
-        accepted,
-        expired,
+        total: data.total,
+        pending: data.pending_count,
+        accepted: data.accepted_count,
+        expired: data.expired_count,
       })
     } catch (err) {
       console.error('Failed to fetch invitations:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load invitations')
+      setLoadError(err instanceof Error ? err.message : 'Failed to load invitations')
     } finally {
       setLoading(false)
     }
@@ -85,16 +83,23 @@ export default function InvitationsPage() {
 
   const handleSendInvite = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newInvite.email) return
+    if (!newInvite.email || !organizationId) return
 
     setSending(true)
+    setSendNotice(null)
     try {
-      await sendInvitation({
+      const invitation = await sendInvitation({
+        organization_id: organizationId,
         email: newInvite.email,
         role: newInvite.role,
         message: newInvite.message || undefined,
       })
 
+      setSendNotice(
+        invitation.email_sent
+          ? `Invitation sent to ${invitation.email}.`
+          : `The invitation for ${invitation.email} was created, but the email could not be confirmed. Check with them before you rely on it.`
+      )
       setNewInvite({ email: '', role: 'member', message: '' })
       fetchInvitations()
     } catch (err) {
@@ -152,7 +157,7 @@ export default function InvitationsPage() {
       }
 
       try {
-        await sendInvitation({ email, role })
+        await sendInvitation({ organization_id: organizationId, email, role })
         results.success++
       } catch (err) {
         results.failed++
@@ -232,25 +237,25 @@ export default function InvitationsPage() {
         <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
           <Card>
             <CardContent className="pt-6">
-              <div className="text-2xl font-bold">{stats.total}</div>
+              <div className="text-2xl font-bold">{loadError ? '—' : stats.total}</div>
               <p className="text-muted-foreground text-sm">Total Invitations</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{stats.pending}</div>
+              <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">{loadError ? '—' : stats.pending}</div>
               <p className="text-muted-foreground text-sm">Pending</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-2xl font-bold text-green-600 dark:text-green-400">{stats.accepted}</div>
+              <div className="text-2xl font-bold text-green-600 dark:text-green-400">{loadError ? '—' : stats.accepted}</div>
               <p className="text-muted-foreground text-sm">Accepted</p>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
-              <div className="text-muted-foreground text-2xl font-bold">{stats.expired}</div>
+              <div className="text-muted-foreground text-2xl font-bold">{loadError ? '—' : stats.expired}</div>
               <p className="text-muted-foreground text-sm">Expired</p>
             </CardContent>
           </Card>
@@ -269,6 +274,11 @@ export default function InvitationsPage() {
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSendInvite} className="space-y-4">
+              <OrganizationField
+                id="organization"
+                value={organizationId}
+                onChange={setOrganizationId}
+              />
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="email">Email Address</Label>
@@ -305,7 +315,7 @@ export default function InvitationsPage() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button type="submit" disabled={sending || !newInvite.email}>
+                <Button type="submit" disabled={sending || !newInvite.email || !organizationId}>
                   {sending ? (
                     <>
                       <Loader2 className="mr-2 size-4 animate-spin" />
@@ -323,6 +333,11 @@ export default function InvitationsPage() {
                   Bulk Upload
                 </Button>
               </div>
+              {sendNotice && (
+                <p role="status" className="text-sm">
+                  {sendNotice}
+                </p>
+              )}
             </form>
 
             {/* Bulk Upload Form */}
@@ -364,7 +379,7 @@ export default function InvitationsPage() {
                 <div className="flex gap-2">
                   <Button
                     onClick={handleBulkUpload}
-                    disabled={bulkUploading || !bulkCsvText.trim()}
+                    disabled={bulkUploading || !bulkCsvText.trim() || !organizationId}
                   >
                     {bulkUploading ? (
                       <>
@@ -416,7 +431,9 @@ export default function InvitationsPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {filteredInvitations.length === 0 ? (
+            {loadError ? (
+              <LoadFailed what="Your invitations" reason={loadError} onRetry={fetchInvitations} />
+            ) : filteredInvitations.length === 0 ? (
               <div className="text-muted-foreground py-8 text-center">
                 <Mail className="mx-auto mb-4 size-12 opacity-50" />
                 <p>No invitations found</p>
@@ -430,15 +447,15 @@ export default function InvitationsPage() {
                   return (
                     <div
                       key={invitation.id}
-                      className="flex items-center justify-between rounded-lg border p-4"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4"
                     >
-                      <div className="flex items-center gap-4">
+                      <div className="flex min-w-0 items-center gap-4">
                         <div className={`bg-muted rounded-full p-2`}>
                           <StatusIcon className={`size-4 ${config.color}`} />
                         </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium">{invitation.email}</span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="break-all font-medium">{invitation.email}</span>
                             <Badge variant={config.badge}>{invitation.status}</Badge>
                             <Badge variant="outline">{invitation.role}</Badge>
                           </div>

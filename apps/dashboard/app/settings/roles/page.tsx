@@ -26,6 +26,7 @@ import {
 import { listRoles, listSystemRoles, listPermissions, createRole, updateRole, deleteRole } from '@/lib/api'
 import { TOAST_DISMISS_MS } from '@/lib/constants'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 interface Role {
   id: string
@@ -71,6 +72,7 @@ export default function RolesPage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
 
   // Form state
@@ -91,6 +93,7 @@ export default function RolesPage() {
     try {
       setLoading(true)
       setError(null)
+      setLoadError(null)
 
       // Fetch roles, system roles, and permissions in parallel
       const [rolesData, systemRolesData, permissionsData] = await Promise.all([
@@ -105,7 +108,7 @@ export default function RolesPage() {
       setAvailablePermissions(permissionsData as unknown as Permission[])
     } catch (err) {
       console.error('Failed to fetch roles data:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load roles')
+      setLoadError(err instanceof Error ? err.message : 'Failed to load roles')
     } finally {
       setLoading(false)
     }
@@ -481,7 +484,9 @@ export default function RolesPage() {
             </div>
           </CardHeader>
           <CardContent>
-            {roles.filter((r) => !r.is_system).length === 0 ? (
+            {loadError ? (
+              <LoadFailed what="Roles" reason={loadError} onRetry={fetchData} />
+            ) : roles.filter((r) => !r.is_system).length === 0 ? (
               <div className="py-8 text-center">
                 <Shield className="text-muted-foreground mx-auto size-12" />
                 <h3 className="mt-4 text-lg font-medium">No custom roles yet</h3>

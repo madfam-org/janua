@@ -27,6 +27,7 @@ import {
 import { listAuditLogs, exportAuditLogs } from '@/lib/api'
 import { AuditStream } from '@/components/audit/audit-stream'
 import { parseApiDate } from '@/lib/dates'
+import { LoadFailed } from '@/components/load-failed'
 
 // Schema matches the canonical /api/v1/audit-logs response (also consumed by the
 // dashboard "Audit" tab via components/audit/audit-list.tsx).
@@ -215,7 +216,7 @@ export default function AuditLogsPage() {
       <div className="container mx-auto space-y-6 px-4 py-8">
         {showLiveFeed && <AuditStream />}
 
-        {error && (
+        {error && logs.length > 0 && (
           <Card className="border-destructive">
             <CardContent className="pt-6">
               <div className="text-destructive flex items-center gap-2">
@@ -291,6 +292,8 @@ export default function AuditLogsPage() {
                 <Loader2 className="text-muted-foreground mx-auto size-8 animate-spin" />
                 <p className="text-muted-foreground mt-2 text-sm">Loading audit logs...</p>
               </div>
+            ) : error && logs.length === 0 ? (
+              <LoadFailed what="The audit logs" reason={error} onRetry={fetchLogs} />
             ) : filteredLogs.length === 0 ? (
               <div className="text-muted-foreground py-8 text-center">
                 <Lock className="mx-auto mb-4 size-12 opacity-50" />

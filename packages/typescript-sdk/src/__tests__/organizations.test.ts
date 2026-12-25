@@ -73,7 +73,7 @@ describe('Organizations', () => {
 
       const result = await organizations.create(createParams);
 
-      expect(mockHttpClient.post).toHaveBeenCalledWith('/api/v1/organizations', createParams);
+      expect(mockHttpClient.post).toHaveBeenCalledWith('/api/v1/organizations/', createParams);
       expect(result).toEqual(mockOrganization);
     });
 
@@ -150,7 +150,7 @@ describe('Organizations', () => {
 
       const result = await organizations.list();
 
-      expect(mockHttpClient.get).toHaveBeenCalledWith('/api/v1/organizations', {
+      expect(mockHttpClient.get).toHaveBeenCalledWith('/api/v1/organizations/', {
         params: {}
       });
       expect(result).toEqual(mockResponse);
@@ -174,7 +174,7 @@ describe('Organizations', () => {
 
       const result = await organizations.list(params);
 
-      expect(mockHttpClient.get).toHaveBeenCalledWith('/api/v1/organizations', {
+      expect(mockHttpClient.get).toHaveBeenCalledWith('/api/v1/organizations/', {
         params
       });
       expect(result).toEqual(mockResponse);
