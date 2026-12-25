@@ -154,7 +154,8 @@ export default function RolesPage() {
     try {
       await updateRole(editingRole.id, {
         name: formName.trim(),
-        description: formDescription.trim() || undefined,
+        // Sent even when empty: leaving it out would keep the old description.
+        description: formDescription.trim(),
         permissions: formPermissions,
       })
 

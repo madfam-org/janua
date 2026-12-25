@@ -71,7 +71,6 @@ apps/dashboard/
 │   │   ├── alerts/               # Security alert configuration
 │   │   ├── branding/             # White-label branding
 │   │   ├── billing/              # Plans, invoices, payment methods
-│   │   ├── email-templates/      # Email template editor with live preview
 │   │   └── system/               # CORS, sessions, password policy, rate limits
 │   └── (dashboard)/              # Layout wrapper with sidebar
 ├── components/
