@@ -141,10 +141,10 @@ export default function ContactPage() {
                 <div>
                   <h3 className="font-semibold text-slate-900 dark:text-white mb-2">Careers & Talent</h3>
                   <p className="text-slate-600 dark:text-slate-400 mb-2">
-                    Interested in joining our team? View open positions and submit applications.
+                    We have no open positions right now.
                   </p>
-                  <Link href="mailto:hola@madfam.io" className="text-blue-600 dark:text-blue-400 hover:underline">
-                    hola@madfam.io
+                  <Link href="/careers" className="text-blue-600 dark:text-blue-400 hover:underline">
+                    Careers at Janua
                   </Link>
                 </div>
               </div>
