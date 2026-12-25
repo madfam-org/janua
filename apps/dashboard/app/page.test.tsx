@@ -33,6 +33,11 @@ jest.mock('@/components/audit/audit-list', () => ({
   AuditList: () => <div data-testid="audit-list">Audit</div>,
 }))
 
+// Signing out is covered with the real provider in lib/sign-out.test.tsx
+jest.mock('@/lib/auth', () => ({
+  useAuth: () => ({ logout: jest.fn() }),
+}))
+
 // Mock @janua/ui
 jest.mock('@janua/ui', () => ({
   Card: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,

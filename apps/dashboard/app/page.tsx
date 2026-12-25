@@ -16,7 +16,8 @@ import {
   Settings
 } from 'lucide-react'
 import { DashboardStats } from '@/components/dashboard/stats'
-import { getAuthToken, clearAuthCookie, USER_KEY } from '@/lib/auth-storage'
+import { useAuth } from '@/lib/auth'
+import { getAuthToken, USER_KEY } from '@/lib/auth-storage'
 import { RecentActivity } from '@/components/dashboard/recent-activity'
 import { UsersDataTable } from '@/components/users/users-data-table'
 import { SessionList } from '@/components/sessions/session-list'
@@ -59,6 +60,8 @@ function DashboardContent() {
 
   const [isLoading, setIsLoading] = useState(true)
   const [user, setUser] = useState<any>(null)
+  const { logout } = useAuth()
+  const [isSigningOut, setIsSigningOut] = useState(false)
 
   // Handle tab change by updating URL
   const handleTabChange = useCallback((value: string) => {
@@ -97,12 +100,9 @@ function DashboardContent() {
   }, [])
 
   const handleLogout = () => {
-    // Clear authentication (both local and cross-domain for SSO cleanup)
-    clearAuthCookie()
-    localStorage.removeItem(USER_KEY)
-    window.location.href = '/login'
+    setIsSigningOut(true)
+    void logout()
   }
-
 
   if (isLoading) {
     return (
@@ -137,8 +137,8 @@ function DashboardContent() {
                   Settings
                 </a>
               </Button>
-              <Button variant="outline" size="sm" onClick={handleLogout}>
-                Sign out
+              <Button variant="outline" size="sm" onClick={handleLogout} disabled={isSigningOut}>
+                {isSigningOut ? 'Signing out…' : 'Sign out'}
               </Button>
             </div>
           </div>

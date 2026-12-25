@@ -3,7 +3,8 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { Sidebar } from './sidebar'
-import { getAuthToken, clearAuthCookie, USER_KEY } from '@/lib/auth-storage'
+import { useAuth } from '@/lib/auth'
+import { getAuthToken, USER_KEY } from '@/lib/auth-storage'
 
 interface DashboardLayoutProps {
   children: React.ReactNode
@@ -13,6 +14,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
   const router = useRouter()
   const [user, setUser] = useState<{ name?: string; email?: string } | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const { logout } = useAuth()
 
   useEffect(() => {
     const initializeAuth = async () => {
@@ -38,13 +40,6 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     initializeAuth()
   }, [router])
 
-
-  const handleLogout = () => {
-    clearAuthCookie()
-    localStorage.removeItem(USER_KEY)
-    router.push('/login')
-  }
-
   if (isLoading) {
     return (
       <div className="bg-background flex min-h-screen items-center justify-center">
@@ -58,7 +53,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
   return (
     <div className="bg-background flex h-screen overflow-hidden">
-      <Sidebar user={user || undefined} onLogout={handleLogout} />
+      <Sidebar user={user || undefined} onLogout={logout} />
       <main className="flex-1 overflow-y-auto">
         {children}
       </main>
