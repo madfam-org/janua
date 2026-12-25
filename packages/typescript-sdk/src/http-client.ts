@@ -176,10 +176,10 @@ export class HttpClient extends EventEmitter<SdkEventMap> {
   /**
    * Execute request with retry logic
    *
-   * A POST or PATCH that failed may already have taken effect: the server can
-   * save, or send an email, and then answer with an error or not at all. Sending
-   * it again would repeat that, so it is sent again only after a 429, which
-   * refuses the request before it is handled.
+   * A refusal (4xx) gives the same answer again, except a 429, which asks for a
+   * later try. A POST or PATCH that failed in another way may already have taken
+   * effect: the server can save, or send an email, and then answer with an error
+   * or not at all. Sending it again would repeat that.
    */
   private async executeWithRetry<T>(
     operation: () => Promise<T>,
@@ -191,9 +191,11 @@ export class HttpClient extends EventEmitter<SdkEventMap> {
       initialDelay: this.config.retryDelay,
       backoffMultiplier: 2,
       maxDelay: 30000,
-      shouldRetry: error =>
-        error instanceof RateLimitError ||
-        (safeToRepeat && !(error instanceof AuthenticationError))
+      shouldRetry: error => {
+        if (error instanceof RateLimitError) return true;
+        const status = error instanceof JanuaError ? error.statusCode ?? 0 : 0;
+        return safeToRepeat && !(status >= 400 && status < 500);
+      }
     });
   }
 
