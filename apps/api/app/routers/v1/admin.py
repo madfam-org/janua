@@ -103,6 +103,14 @@ class UserAdminResponse(BaseModel):
     last_sign_in_at: Optional[datetime]
 
 
+class UserAdminDetailResponse(UserAdminResponse):
+    """One person, as an administrator sees them"""
+
+    phone_number: Optional[str]
+    is_locked: bool
+    locked_until: Optional[datetime]
+
+
 class OrganizationAdminResponse(BaseModel):
     """Admin organization response"""
 
@@ -402,6 +410,68 @@ async def get_system_health(
     )
 
 
+async def _user_admin_response(db: Session, user: User) -> UserAdminResponse:
+    """One row of the admin user list, with its counts."""
+    # Get additional counts
+    orgs_result = await db.execute(
+        select(func.count(organization_members.c.organization_id)).where(
+            organization_members.c.user_id == user.id
+        )
+    )
+    orgs_count = orgs_result.scalar()
+
+    sessions_result = await db.execute(
+        select(func.count(UserSession.id)).where(
+            UserSession.user_id == user.id,
+            UserSession.revoked_at.is_(None),
+            UserSession.expires_at > datetime.utcnow(),
+        )
+    )
+    sessions_count = sessions_result.scalar()
+
+    # Query OAuth accounts - table may not exist, handle gracefully
+    oauth_providers = []
+    try:
+        oauth_result = await db.execute(
+            select(OAuthAccount.provider).where(OAuthAccount.user_id == user.id)
+        )
+        oauth_providers = oauth_result.scalars().all()
+    except Exception:
+        pass  # Table may not exist in production yet
+
+    # Query passkeys - table may not exist, handle gracefully
+    passkeys_count = 0
+    try:
+        passkeys_result = await db.execute(
+            select(func.count(Passkey.id)).where(Passkey.user_id == user.id)
+        )
+        passkeys_count = passkeys_result.scalar() or 0
+    except Exception:
+        pass  # Table may not exist in production yet
+
+    # Coalesce nullable boolean columns (legacy rows may have NULL).
+    # See migration 000_init.py: email_verified, is_admin, mfa_enabled are nullable=True.
+    # Without this guard, pydantic raises ValidationError -> 500 on the whole list.
+    return UserAdminResponse(
+        id=str(user.id),
+        email=user.email,
+        email_verified=bool(user.email_verified),
+        username=user.username,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        status=user.status.value if user.status else UserStatus.ACTIVE.value,
+        mfa_enabled=bool(user.mfa_enabled),
+        is_admin=bool(user.is_admin),
+        organizations_count=orgs_count or 0,
+        sessions_count=sessions_count or 0,
+        oauth_providers=[p.value if hasattr(p, "value") else str(p) for p in oauth_providers],
+        passkeys_count=passkeys_count or 0,
+        created_at=user.created_at,
+        updated_at=user.updated_at or user.created_at,
+        last_sign_in_at=user.last_sign_in_at,
+    )
+
+
 @router.get("/users", response_model=List[UserAdminResponse])
 async def list_all_users(
     page: int = Query(1, ge=1),
@@ -439,80 +509,12 @@ async def list_all_users(
     if is_admin is not None:
         stmt = stmt.where(User.is_admin == is_admin)
 
-    # Apply pagination
+    # Apply pagination. Without an order, pages could repeat people or skip them.
     offset = (page - 1) * per_page
-    stmt = stmt.offset(offset).limit(per_page)
+    stmt = stmt.order_by(User.created_at.desc(), User.id).offset(offset).limit(per_page)
 
     result_set = await db.execute(stmt)
-    users = result_set.scalars().all()
-
-    # Build response
-    result = []
-    for user in users:
-        # Get additional counts
-        orgs_result = await db.execute(
-            select(func.count(organization_members.c.organization_id)).where(
-                organization_members.c.user_id == user.id
-            )
-        )
-        orgs_count = orgs_result.scalar()
-
-        sessions_result = await db.execute(
-            select(func.count(UserSession.id)).where(
-                UserSession.user_id == user.id,
-                UserSession.revoked_at.is_(None),
-                UserSession.expires_at > datetime.utcnow(),
-            )
-        )
-        sessions_count = sessions_result.scalar()
-
-        # Query OAuth accounts - table may not exist, handle gracefully
-        oauth_providers = []
-        try:
-            oauth_result = await db.execute(
-                select(OAuthAccount.provider).where(OAuthAccount.user_id == user.id)
-            )
-            oauth_providers = oauth_result.scalars().all()
-        except Exception:
-            pass  # Table may not exist in production yet
-
-        # Query passkeys - table may not exist, handle gracefully
-        passkeys_count = 0
-        try:
-            passkeys_result = await db.execute(
-                select(func.count(Passkey.id)).where(Passkey.user_id == user.id)
-            )
-            passkeys_count = passkeys_result.scalar() or 0
-        except Exception:
-            pass  # Table may not exist in production yet
-
-        # Coalesce nullable boolean columns (legacy rows may have NULL).
-        # See migration 000_init.py: email_verified, is_admin, mfa_enabled are nullable=True.
-        # Without this guard, pydantic raises ValidationError -> 500 on the whole list.
-        result.append(
-            UserAdminResponse(
-                id=str(user.id),
-                email=user.email,
-                email_verified=bool(user.email_verified),
-                username=user.username,
-                first_name=user.first_name,
-                last_name=user.last_name,
-                status=user.status.value if user.status else UserStatus.ACTIVE.value,
-                mfa_enabled=bool(user.mfa_enabled),
-                is_admin=bool(user.is_admin),
-                organizations_count=orgs_count or 0,
-                sessions_count=sessions_count or 0,
-                oauth_providers=[
-                    p.value if hasattr(p, "value") else str(p) for p in oauth_providers
-                ],
-                passkeys_count=passkeys_count or 0,
-                created_at=user.created_at,
-                updated_at=user.updated_at or user.created_at,
-                last_sign_in_at=user.last_sign_in_at,
-            )
-        )
-
-    return result
+    return [await _user_admin_response(db, user) for user in result_set.scalars().all()]
 
 
 @router.post("/users", response_model=AdminUserCreateResponse, status_code=201)
@@ -665,6 +667,34 @@ async def create_user_admin(
         organization_role=request.organization_role if org is not None else None,
         set_password_token=set_password_token,
         created_at=user.created_at,
+    )
+
+
+@router.get("/users/{user_id}", response_model=UserAdminDetailResponse)
+async def get_user_admin(
+    user_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """One person, whatever their status (admin only)"""
+    check_admin_permission(current_user)
+
+    try:
+        user_uuid = uuid.UUID(user_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid user ID")
+
+    user = (await db.execute(select(User).where(User.id == user_uuid))).scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    is_locked, _ = AccountLockoutService.is_account_locked(user)
+    row = await _user_admin_response(db, user)
+    return UserAdminDetailResponse(
+        **row.model_dump(),
+        phone_number=user.phone_number,
+        is_locked=is_locked,
+        locked_until=user.locked_until if is_locked else None,
     )
 
 

@@ -14,8 +14,8 @@ const userStatusConfig: StatusConfigMap<UserStatus> = {
   active: { label: 'Active', variant: 'success', icon: CheckCircle2 },
   inactive: { label: 'Inactive', variant: 'neutral', icon: Clock },
   suspended: { label: 'Suspended', variant: 'warning', icon: Ban },
-  banned: { label: 'Banned', variant: 'error', icon: XCircle },
   pending: { label: 'Pending', variant: 'warning', icon: Clock },
+  deleted: { label: 'Deleted', variant: 'error', icon: XCircle },
 }
 
 export function StatusBadge({ status }: { status: UserStatus }) {

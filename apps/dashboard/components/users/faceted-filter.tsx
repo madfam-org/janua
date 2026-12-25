@@ -3,38 +3,42 @@
 import { Filter } from 'lucide-react'
 import { Button } from '@janua/ui'
 import { Badge } from '@janua/ui'
-import { Checkbox } from '@janua/ui'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@janua/ui'
 
-interface FacetedFilterProps {
+interface FacetedFilterProps<Value extends string> {
   title: string
-  options: { label: string; value: string }[]
-  selectedValues: string[]
-  onSelectionChange: (values: string[]) => void
+  options: { label: string; value: Value }[]
+  /** One value at a time, because the API filters by one. */
+  value: Value | undefined
+  onChange: (value: Value | undefined) => void
 }
 
-export function FacetedFilter({
+export function FacetedFilter<Value extends string>({
   title,
   options,
-  selectedValues,
-  onSelectionChange,
-}: FacetedFilterProps) {
+  value,
+  onChange,
+}: FacetedFilterProps<Value>) {
+  const selected = options.find((option) => option.value === value)
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" className="h-8 border-dashed">
           <Filter className="mr-2 size-4" />
           {title}
-          {selectedValues.length > 0 && (
+          {selected && (
             <Badge variant="secondary" className="ml-2">
-              {selectedValues.length}
+              {selected.label}
             </Badge>
           )}
         </Button>
@@ -42,33 +46,20 @@ export function FacetedFilter({
       <DropdownMenuContent align="start" className="w-[200px]">
         <DropdownMenuLabel>{title}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {options.map((option) => {
-          const isSelected = selectedValues.includes(option.value)
-          return (
-            <DropdownMenuItem
-              key={option.value}
-              onClick={() => {
-                if (isSelected) {
-                  onSelectionChange(selectedValues.filter((v) => v !== option.value))
-                } else {
-                  onSelectionChange([...selectedValues, option.value])
-                }
-              }}
-            >
-              <Checkbox
-                checked={isSelected}
-                className="mr-2"
-              />
+        <DropdownMenuRadioGroup
+          value={value ?? ''}
+          onValueChange={(next) => onChange(next as Value)}
+        >
+          {options.map((option) => (
+            <DropdownMenuRadioItem key={option.value} value={option.value}>
               {option.label}
-            </DropdownMenuItem>
-          )
-        })}
-        {selectedValues.length > 0 && (
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {selected && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onSelectionChange([])}>
-              Clear filters
-            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => onChange(undefined)}>Clear filter</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>

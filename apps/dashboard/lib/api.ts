@@ -670,23 +670,16 @@ export async function reactivateUser(userId: string): Promise<{ message: string 
   return response.data
 }
 
-export async function banUser(userId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.post<{ message: string }>(`/api/v1/users/${userId}/ban`)
-  return response.data
-}
-
-export async function unbanUser(userId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.post<{ message: string }>(`/api/v1/users/${userId}/unban`)
-  return response.data
-}
-
 export async function unlockUser(userId: string): Promise<{ message: string }> {
   const response = await januaClient.http.post<{ message: string }>(`/api/v1/admin/users/${userId}/unlock`)
   return response.data
 }
 
-export async function resetPassword(userId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.post<{ message: string }>(`/api/v1/users/${userId}/reset-password`)
+/** Emails a link to set a new password, as "Forgot password?" does on the sign-in page. */
+export async function sendPasswordResetEmail(email: string): Promise<{ message: string }> {
+  const response = await januaClient.http.post<{ message: string }>('/api/v1/auth/password/forgot', {
+    email,
+  })
   return response.data
 }
 
@@ -805,18 +798,49 @@ export async function changePassword(data: { current_password: string; new_passw
 
 // ─── User Detail (admin) ───────────────────────────────────────────────────
 
-export async function getUserDetail(userId: string): Promise<Record<string, unknown>> {
-  const response = await januaClient.http.get<Record<string, unknown>>(`/api/v1/users/${userId}`)
+/** A person as the admin list returns them (`UserAdminResponse`). */
+export interface AdminUser {
+  id: string
+  email: string
+  email_verified: boolean
+  username: string | null
+  first_name: string | null
+  last_name: string | null
+  status: UserStatus
+  mfa_enabled: boolean
+  is_admin: boolean
+  organizations_count: number
+  sessions_count: number
+  oauth_providers: string[]
+  passkeys_count: number
+  created_at: string
+  updated_at: string
+  last_sign_in_at: string | null
+}
+
+/** One person, whatever their status (`UserAdminDetailResponse`). */
+export interface AdminUserDetail extends AdminUser {
+  phone_number: string | null
+  is_locked: boolean
+  locked_until: string | null
+}
+
+export type UserStatus = 'active' | 'inactive' | 'suspended' | 'pending' | 'deleted'
+
+/** One page of people, newest first. The API does not say how many there are. */
+export async function listUsers(params: {
+  page: number
+  per_page: number
+  search?: string
+  status?: UserStatus
+  is_admin?: boolean
+}): Promise<AdminUser[]> {
+  const response = await januaClient.http.get<AdminUser[]>('/api/v1/admin/users', { params })
   return response.data
 }
 
-export async function getUserSessions(userId: string): Promise<unknown[]> {
-  const response = await januaClient.http.get<unknown[]>(`/api/v1/admin/users/${userId}/sessions`)
-  return response.data
-}
-
-export async function getUserOrganizations(userId: string): Promise<unknown[]> {
-  const response = await januaClient.http.get<unknown[]>(`/api/v1/admin/users/${userId}/organizations`)
+export async function getUserDetail(userId: string): Promise<AdminUserDetail> {
+  const response = await januaClient.http.get<AdminUserDetail>(`/api/v1/admin/users/${userId}`)
   return response.data
 }
 
