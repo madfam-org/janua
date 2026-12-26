@@ -79,7 +79,7 @@ export function Footer() {
             transition={{ duration: 0.6 }}
             className="max-w-2xl mx-auto text-center"
           >
-            <h3 className="font-display text-2xl font-bold mb-4">
+            <h3 className="font-display text-2xl font-bold text-white mb-4">
               Build with open identity infrastructure
             </h3>
             <p className="text-slate-400 mb-8">
@@ -93,7 +93,7 @@ export function Footer() {
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Link>
               </Button>
-              <Button asChild variant="outline" className="border-slate-700 text-white hover:bg-slate-900">
+              <Button asChild variant="outline" className="border-slate-700 bg-transparent text-white hover:bg-slate-900 hover:text-white">
                 <Link href="https://docs.janua.dev">
                   <BookOpen className="mr-2 h-4 w-4" />
                   Documentation
