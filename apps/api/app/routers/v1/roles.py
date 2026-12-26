@@ -183,10 +183,13 @@ async def get_user_organization_id(
     else:
         # Get user's first organization where they are admin
         result = await db.execute(
-            select(OrganizationMember).where(
+            select(OrganizationMember)
+            .where(
                 OrganizationMember.user_id == user.id,
                 OrganizationMember.role.in_(["owner", "admin"]),
-            ).order_by(OrganizationMember.created_at)
+            )
+            .order_by(OrganizationMember.created_at)
+            .limit(1)
         )
         membership = result.scalar_one_or_none()
         if not membership:
