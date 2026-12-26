@@ -608,54 +608,94 @@ export async function exportAuditLogs(params?: Record<string, string>): Promise<
 
 // ─── Compliance ─────────────────────────────────────────────────────────────
 
-export interface DataSubjectRequest {
-  id: string
-  type: 'access' | 'deletion' | 'portability' | 'rectification'
+export type DataRequestType =
+  | 'access'
+  | 'erasure'
+  | 'rectification'
+  | 'restriction'
+  | 'portability'
+  | 'objection'
+
+/** The answer to a new data request. The API has no list of past ones. */
+export interface DataRequest {
+  request_id: string
+  request_type: DataRequestType
   status: string
-  user_email: string
-  created_at: string
-  completed_at?: string
+  received_at: string
+  response_due_date: string
 }
 
 export interface Consent {
+  id: string
+  consent_type: string
   purpose: string
-  granted: boolean
-  updated_at: string
+  status: 'given' | 'withdrawn' | 'expired' | 'pending'
+  legal_basis: string
+  given_at: string | null
+  withdrawn_at: string | null
 }
 
-export async function getDataSubjectRequests(): Promise<DataSubjectRequest[]> {
-  const response = await januaClient.http.get<DataSubjectRequest[]>('/api/v1/compliance/data-subject-requests')
-  return response.data
+export interface PrivacySettings {
+  email_marketing: boolean
+  email_product_updates: boolean
+  email_security_alerts: boolean
+  analytics_tracking: boolean
+  personalization: boolean
+  third_party_sharing: boolean
+  profile_visibility: string
 }
 
-export async function createDataSubjectRequest(data: { type: string; reason?: string }): Promise<DataSubjectRequest> {
-  const response = await januaClient.http.post<DataSubjectRequest>('/api/v1/compliance/data-subject-requests', data)
-  return response.data
+/** Compliance answers carry their content under `data`, next to a message. */
+interface ComplianceAnswer<T> {
+  success: boolean
+  message: string
+  data: T
+}
+
+export async function createDataRequest(data: {
+  request_type: DataRequestType
+  description?: string
+}): Promise<DataRequest> {
+  const response = await januaClient.http.post<ComplianceAnswer<DataRequest>>(
+    '/api/v1/compliance/data-subject-request',
+    data
+  )
+  return response.data.data
+}
+
+/** The personal data an access request asked for. */
+export async function getRequestedData(requestId: string): Promise<Record<string, unknown>> {
+  const response = await januaClient.http.get<ComplianceAnswer<Record<string, unknown>>>(
+    `/api/v1/compliance/data-subject-request/${requestId}/data`
+  )
+  return response.data.data
 }
 
 export async function getConsents(): Promise<Consent[]> {
-  const response = await januaClient.http.get<Consent[]>('/api/v1/compliance/consent')
-  return response.data
+  const response = await januaClient.http.get<ComplianceAnswer<{ consents: Consent[] }>>(
+    '/api/v1/compliance/consent?include_withdrawn=true'
+  )
+  return response.data.data.consents
 }
 
-export async function updateConsent(purpose: string, data: { granted: boolean }): Promise<Consent> {
-  const response = await januaClient.http.put<Consent>(`/api/v1/compliance/consent/${purpose}`, data)
-  return response.data
+export async function withdrawConsent(
+  consent: Pick<Consent, 'consent_type' | 'purpose'>
+): Promise<void> {
+  await januaClient.http.post('/api/v1/compliance/consent/withdraw', {
+    consent_type: consent.consent_type,
+    purpose: consent.purpose,
+  })
 }
 
-export async function withdrawConsent(purpose: string, data?: Record<string, unknown>): Promise<{ message: string }> {
-  const response = await januaClient.http.delete<{ message: string }>(`/api/v1/compliance/consent/${purpose}`, { data })
-  return response.data
+export async function getPrivacySettings(): Promise<PrivacySettings> {
+  const response = await januaClient.http.get<
+    ComplianceAnswer<{ privacy_settings: PrivacySettings }>
+  >('/api/v1/compliance/privacy-settings')
+  return response.data.data.privacy_settings
 }
 
-export async function getPrivacySettings(): Promise<Record<string, unknown>> {
-  const response = await januaClient.http.get<Record<string, unknown>>('/api/v1/compliance/privacy-settings')
-  return response.data
-}
-
-export async function updatePrivacySettings(data: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const response = await januaClient.http.put<Record<string, unknown>>('/api/v1/compliance/privacy-settings', data)
-  return response.data
+export async function updatePrivacySettings(settings: PrivacySettings): Promise<void> {
+  await januaClient.http.put('/api/v1/compliance/privacy-settings', settings)
 }
 
 // ─── User Actions ───────────────────────────────────────────────────────────
