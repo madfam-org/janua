@@ -738,8 +738,14 @@ export async function listPasskeys(): Promise<PasskeyInfo[]> {
   return response.data
 }
 
-export async function deletePasskey(passkeyId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.delete<{ message: string }>(`/api/v1/passkeys/${passkeyId}`)
+export async function deletePasskey(
+  passkeyId: string,
+  password: string
+): Promise<{ message: string }> {
+  const response = await januaClient.http.delete<{ message: string }>(
+    `/api/v1/passkeys/${passkeyId}`,
+    { data: { password } }
+  )
   return response.data
 }
 
