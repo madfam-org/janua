@@ -314,6 +314,14 @@ yarn audit:security
 yarn deploy:admin
 ```
 
+## Search engines
+
+`admin.janua.dev` stays out of search results: `instrumentation.ts` puts
+`X-Robots-Tag: noindex, nofollow` on every response, and `public/robots.txt`
+refuses AI crawlers by name but leaves `User-agent: *` open so search crawlers
+can read that header. Why:
+[AGENTS.md → Search engines and AI crawlers](../../AGENTS.md#search-engines-and-ai-crawlers).
+
 ## 🔐 Access Control
 
 ### Admin User Provisioning

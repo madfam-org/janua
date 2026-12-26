@@ -38,7 +38,7 @@ it('returns 401 on protected APIs with missing credentials', async () => {
   expect((await middleware(request('/api/metrics'))).status).toBe(401)
   expect(verify).not.toHaveBeenCalled()
 })
-it.each(['/login', '/access-denied', '/api/auth/session', '/api/health', '/health'])('keeps %s public without calling authentication', async path => {
+it.each(['/login', '/access-denied', '/api/auth/session', '/api/health', '/health', '/robots.txt'])('keeps %s public without calling authentication', async path => {
   expect((await middleware(request(path))).status).toBe(200)
   expect(verify).not.toHaveBeenCalled()
 })

@@ -13,6 +13,7 @@ const publicPaths = [
   '/health',
   '/_next',
   '/favicon.ico',
+  '/robots.txt',
   '/public',
 ]
 
