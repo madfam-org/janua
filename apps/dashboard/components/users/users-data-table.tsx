@@ -1,19 +1,15 @@
 'use client'
 
 import * as React from 'react'
-import { useRouter } from 'next/navigation'
 import {
-  ColumnFiltersState,
+  RowSelectionState,
   SortingState,
-  VisibilityState,
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
-  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from '@tanstack/react-table'
-import { Search, X, Loader2, AlertCircle, RefreshCw, Download } from 'lucide-react'
+import { Search, X, Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@janua/ui'
 import { Input } from '@janua/ui'
 import {
@@ -24,302 +20,149 @@ import {
   TableHeader,
   TableRow,
 } from '@janua/ui'
-import { januaClient } from '@/lib/janua-client'
-import { suspendUser, reactivateUser, banUser, unbanUser, unlockUser, resetPassword, deleteUser } from '@/lib/api'
-import type { User, UserAction, UserActionType } from './types'
+import { listUsers } from '@/lib/api'
+import { LoadFailed } from '@/components/load-failed'
+import type { User, UserAction, UserRole, UserStatus } from './types'
 import { columns } from './columns'
 import { FacetedFilter } from './faceted-filter'
 import { BulkActionsToolbar } from './bulk-actions-toolbar'
 import { ActionDialog } from './action-dialog'
 
-// Filter options
-const STATUS_OPTIONS = [
+const STATUS_OPTIONS: { label: string; value: UserStatus }[] = [
   { label: 'Active', value: 'active' },
   { label: 'Inactive', value: 'inactive' },
   { label: 'Suspended', value: 'suspended' },
-  { label: 'Banned', value: 'banned' },
   { label: 'Pending', value: 'pending' },
+  { label: 'Deleted', value: 'deleted' },
 ]
 
-const ROLE_OPTIONS = [
-  { label: 'Owner', value: 'owner' },
+const ROLE_OPTIONS: { label: string; value: UserRole }[] = [
   { label: 'Admin', value: 'admin' },
   { label: 'Member', value: 'member' },
-  { label: 'Viewer', value: 'viewer' },
 ]
 
+const SEARCH_DELAY_MS = 300
+
 interface UsersDataTableProps {
-  initialPage?: number
   pageSize?: number
 }
 
-export function UsersDataTable({ initialPage = 1, pageSize = 20 }: UsersDataTableProps) {
-  const router = useRouter()
+export function UsersDataTable({ pageSize = 20 }: UsersDataTableProps) {
   const [data, setData] = React.useState<User[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
-  const [totalUsers, setTotalUsers] = React.useState(0)
-  const [currentPage, setCurrentPage] = React.useState(initialPage)
-  const [totalPages, setTotalPages] = React.useState(1)
+  const [message, setMessage] = React.useState<string | null>(null)
+
+  const [searchText, setSearchText] = React.useState('')
+  // What the list shows. Any change to a filter starts again from page 1.
+  const [query, setQuery] = React.useState<{
+    page: number
+    search?: string
+    status?: UserStatus
+    role?: UserRole
+  }>({ page: 1 })
 
   const [sorting, setSorting] = React.useState<SortingState>([])
-  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
-  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
-  const [rowSelection, setRowSelection] = React.useState({})
+  const [rowSelection, setRowSelection] = React.useState<RowSelectionState>({})
+  const [action, setAction] = React.useState<UserAction | null>(null)
 
-  const [statusFilter, setStatusFilter] = React.useState<string[]>([])
-  const [roleFilter, setRoleFilter] = React.useState<string[]>([])
+  const latestRequest = React.useRef(0)
 
-  // Action dialog state
-  const [actionDialog, setActionDialog] = React.useState<{
-    open: boolean
-    action: UserAction | null
-    loading: boolean
-  }>({ open: false, action: null, loading: false })
-
-  // Fetch users from admin API
-  const fetchUsers = React.useCallback(async (page = currentPage) => {
+  const fetchUsers = React.useCallback(async () => {
+    const request = ++latestRequest.current
+    setLoading(true)
+    setError(null)
     try {
-      setLoading(true)
-      setError(null)
-
-      const parsedParams: Record<string, any> = {
-        page,
+      const users = await listUsers({
+        page: query.page,
         per_page: pageSize,
-      }
-
-      if (statusFilter.length === 1) {
-        parsedParams.status = statusFilter[0]
-      }
-
-      const result = await januaClient.admin.listAllUsers(parsedParams as any)
-
-      // Handle both paginated response and array response
-      const users: User[] = (result.data || []).map((u: any) => ({
-        id: u.id,
-        email: u.email,
-        firstName: u.first_name || u.firstName || u.email?.split('@')[0] || 'Unknown',
-        lastName: u.last_name || u.lastName || '',
-        status: u.status || 'active',
-        role: u.role || (u.is_admin ? 'admin' : 'member'),
-        mfaEnabled: u.mfa_enabled || u.mfaEnabled || false,
-        lastSignIn: u.last_sign_in || u.lastSignIn || u.last_login || null,
-        createdAt: u.created_at || u.createdAt,
-        sessionsCount: u.sessions_count || u.sessionsCount || 0,
-        authMethods: u.auth_methods || u.authMethods || ['password'],
-        emailVerified: u.email_verified || u.emailVerified || false,
-        isAdmin: u.is_admin || u.isAdmin || false,
-        lockedOut: u.locked_out || u.lockedOut || false,
-        organizations: u.organizations_count || u.organizations || 0,
-      }))
-
+        search: query.search,
+        status: query.status,
+        is_admin: query.role && query.role === 'admin',
+      })
+      // An earlier, slower answer must not replace a later one.
+      if (request !== latestRequest.current) return
       setData(users)
-      setTotalUsers(result.total || users.length)
-      setTotalPages(result.total_pages || Math.ceil((result.total || users.length) / pageSize))
-      setCurrentPage(page)
+      setRowSelection({})
     } catch (err) {
+      if (request !== latestRequest.current) return
       console.error('Failed to fetch users:', err)
       setError(err instanceof Error ? err.message : 'Failed to load users')
-    } finally {
-      setLoading(false)
     }
-  }, [currentPage, pageSize, statusFilter])
-
-  React.useEffect(() => {
-    fetchUsers(1)
-  }, [statusFilter])
+    setLoading(false)
+  }, [query, pageSize])
 
   React.useEffect(() => {
     fetchUsers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [fetchUsers])
 
-  // Handle single user actions
-  const handleAction = React.useCallback((action: UserAction) => {
-    if (action.type === 'view_detail') {
-      router.push(`/users/${action.userId}`)
-      return
-    }
-    if (action.type === 'view_sessions') {
-      router.push(`/users/${action.userId}?tab=sessions`)
-      return
-    }
-    if (action.type === 'change_role') {
-      // Navigate to user detail profile tab for role management
-      router.push(`/users/${action.userId}?tab=profile`)
-      return
-    }
-    setActionDialog({ open: true, action, loading: false })
-  }, [router])
-
-  const executeAction = async () => {
-    if (!actionDialog.action) return
-
-    setActionDialog((prev) => ({ ...prev, loading: true }))
-
-    try {
-      const { type, userId } = actionDialog.action
-
-      switch (type) {
-        case 'reset_password':
-          await resetPassword(userId)
-          break
-        case 'suspend':
-          await suspendUser(userId)
-          break
-        case 'reactivate':
-          await reactivateUser(userId)
-          break
-        case 'ban':
-          await banUser(userId)
-          break
-        case 'unban':
-          await unbanUser(userId)
-          break
-        case 'unlock':
-          await unlockUser(userId)
-          break
-        case 'delete':
-          await deleteUser(userId)
-          break
-      }
-
-      await fetchUsers()
-      setActionDialog({ open: false, action: null, loading: false })
-    } catch (err) {
-      console.error('Action failed:', err)
-      setActionDialog((prev) => ({ ...prev, loading: false }))
-    }
-  }
-
-  // Handle bulk actions
-  const handleBulkAction = async (actionType: UserActionType) => {
-    const selectedRows = table.getFilteredSelectedRowModel().rows
-    const userIds = selectedRows.map((row) => row.original.id)
-
-    for (const userId of userIds) {
-      try {
-        switch (actionType) {
-          case 'ban':
-            await banUser(userId)
-            break
-          case 'delete':
-            await deleteUser(userId)
-            break
-          case 'reset_password':
-            await resetPassword(userId)
-            break
-        }
-      } catch (err) {
-        console.error(`Bulk action ${actionType} failed for user ${userId}:`, err)
-      }
-    }
-
-    table.resetRowSelection()
-    await fetchUsers()
-  }
-
-  // Apply filters
   React.useEffect(() => {
-    if (roleFilter.length > 0) {
-      setColumnFilters((prev) => [
-        ...prev.filter((f) => f.id !== 'role'),
-        { id: 'role', value: roleFilter },
-      ])
-    } else {
-      setColumnFilters((prev) => prev.filter((f) => f.id !== 'role'))
-    }
-  }, [roleFilter])
+    const search = searchText.trim() || undefined
+    const timer = setTimeout(
+      () => setQuery((prev) => (prev.search === search ? prev : { ...prev, search, page: 1 })),
+      SEARCH_DELAY_MS
+    )
+    return () => clearTimeout(timer)
+  }, [searchText])
 
   const table = useReactTable({
     data,
     columns,
+    getRowId: (user) => user.id,
+    enableRowSelection: (row) => row.original.status !== 'deleted',
     onSortingChange: setSorting,
-    onColumnFiltersChange: setColumnFilters,
     getCoreRowModel: getCoreRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
-    state: {
-      sorting,
-      columnFilters,
-      columnVisibility,
-      rowSelection,
-    },
+    state: { sorting, rowSelection },
     meta: {
-      onAction: handleAction,
+      onAction: (next: UserAction) => {
+        setMessage(null)
+        setAction(next)
+      },
     },
   })
 
-  const selectedCount = table.getFilteredSelectedRowModel().rows.length
-
-  // Loading state
-  if (loading && data.length === 0) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="text-muted-foreground size-8 animate-spin" />
-        <span className="text-muted-foreground ml-2">Loading users...</span>
-      </div>
-    )
-  }
-
-  // Error state
-  if (error && data.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-12 text-center">
-        <AlertCircle className="text-destructive mb-4 size-12" />
-        <h3 className="mb-2 text-lg font-semibold">Failed to Load Users</h3>
-        <p className="text-muted-foreground mb-4">{error}</p>
-        <Button onClick={() => fetchUsers()} variant="outline">
-          <RefreshCw className="mr-2 size-4" />
-          Try Again
-        </Button>
-      </div>
-    )
-  }
+  const selectedUsers = table.getSelectedRowModel().rows.map((row) => row.original)
+  const isFiltered = Boolean(searchText || query.status || query.role)
 
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Search */}
           <div className="relative">
             <Search className="text-muted-foreground absolute left-2 top-2.5 size-4" />
             <Input
+              aria-label="Search users by name or email"
               placeholder="Search users..."
-              value={(table.getColumn('email')?.getFilterValue() as string) ?? ''}
-              onChange={(event) =>
-                table.getColumn('email')?.setFilterValue(event.target.value)
-              }
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
               className="w-[250px] pl-8"
             />
           </div>
 
-          {/* Faceted filters */}
           <FacetedFilter
             title="Status"
             options={STATUS_OPTIONS}
-            selectedValues={statusFilter}
-            onSelectionChange={setStatusFilter}
+            value={query.status}
+            onChange={(status) => setQuery((prev) => ({ ...prev, status, page: 1 }))}
           />
           <FacetedFilter
             title="Role"
             options={ROLE_OPTIONS}
-            selectedValues={roleFilter}
-            onSelectionChange={setRoleFilter}
+            value={query.role}
+            onChange={(role) => setQuery((prev) => ({ ...prev, role, page: 1 }))}
           />
 
-          {/* Clear filters */}
-          {(statusFilter.length > 0 || roleFilter.length > 0) && (
+          {isFiltered && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
-                setStatusFilter([])
-                setRoleFilter([])
+                setSearchText('')
+                setQuery({ page: 1 })
               }}
             >
               Clear all
@@ -330,114 +173,122 @@ export function UsersDataTable({ initialPage = 1, pageSize = 20 }: UsersDataTabl
 
         <div className="flex items-center gap-2">
           {loading && <Loader2 className="text-muted-foreground size-4 animate-spin" />}
-          <Button variant="outline" size="sm" onClick={() => fetchUsers()}>
+          <Button variant="outline" size="sm" onClick={fetchUsers}>
             <RefreshCw className="mr-2 size-4" />
             Refresh
           </Button>
-          <Button variant="outline" size="sm">
-            <Download className="mr-2 size-4" />
-            Export
-          </Button>
         </div>
       </div>
 
-      {/* Bulk actions toolbar */}
-      {selectedCount > 0 && (
+      {message && (
+        <p role="status" className="bg-muted rounded-lg px-3 py-2 text-sm">
+          {message}
+        </p>
+      )}
+
+      {selectedUsers.length > 0 && (
         <BulkActionsToolbar
-          selectedCount={selectedCount}
-          onAction={handleBulkAction}
-          onClear={() => table.resetRowSelection()}
+          selectedCount={selectedUsers.length}
+          onDelete={() => {
+            setMessage(null)
+            setAction({ type: 'delete', users: selectedUsers })
+          }}
+          onClear={() => setRowSelection({})}
         />
       )}
 
-      {/* Table */}
-      <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(
-                          header.column.columnDef.header,
-                          header.getContext()
-                        )}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && 'selected'}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
-                    </TableCell>
+      {error ? (
+        <LoadFailed what="The list of users" reason={error} onRetry={fetchUsers} />
+      ) : (
+        <div className="rounded-md border">
+          <Table>
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext()
+                          )}
+                    </TableHead>
                   ))}
                 </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={columns.length}
-                  className="h-24 text-center"
-                >
-                  No users found.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
-
-      {/* Pagination */}
-      <div className="flex items-center justify-between px-2">
-        <div className="text-muted-foreground text-sm">
-          {selectedCount > 0
-            ? `${selectedCount} of ${totalUsers} row(s) selected`
-            : `${totalUsers} user(s) total - Page ${currentPage} of ${totalPages}`}
+              ))}
+            </TableHeader>
+            <TableBody>
+              {data.length > 0 ? (
+                table.getRowModel().rows.map((row) => (
+                  <TableRow
+                    key={row.id}
+                    data-state={row.getIsSelected() && 'selected'}
+                  >
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext()
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-24 text-center"
+                  >
+                    {loading
+                      ? 'Loading users...'
+                      : query.page > 1
+                        ? 'No more users.'
+                        : 'No users found.'}
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
         </div>
+      )}
+
+      {/* The API does not say how many people there are, so a full page may be the last one. */}
+      <div className="flex items-center justify-between px-2">
+        <div className="text-muted-foreground text-sm">Page {query.page}</div>
         <div className="flex items-center space-x-2">
           <Button
             variant="outline"
             size="sm"
-            onClick={() => fetchUsers(currentPage - 1)}
-            disabled={currentPage <= 1 || loading}
+            onClick={() => setQuery((prev) => ({ ...prev, page: prev.page - 1 }))}
+            disabled={query.page <= 1 || loading}
           >
             Previous
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => fetchUsers(currentPage + 1)}
-            disabled={currentPage >= totalPages || loading}
+            onClick={() => setQuery((prev) => ({ ...prev, page: prev.page + 1 }))}
+            disabled={error !== null || data.length < pageSize || loading}
           >
             Next
           </Button>
         </div>
       </div>
 
-      {/* Action confirmation dialog */}
-      <ActionDialog
-        open={actionDialog.open}
-        action={actionDialog.action}
-        loading={actionDialog.loading}
-        onOpenChange={(open) =>
-          !actionDialog.loading &&
-          setActionDialog({ open, action: null, loading: false })
-        }
-        onConfirm={executeAction}
-      />
+      {action && (
+        <ActionDialog
+          action={action}
+          onClose={() => setAction(null)}
+          onPartlyDone={fetchUsers}
+          onDone={(done) => {
+            setAction(null)
+            setMessage(done)
+            fetchUsers()
+          }}
+        />
+      )}
     </div>
   )
 }
