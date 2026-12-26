@@ -438,32 +438,48 @@ export async function revokeApiKey(id: string): Promise<{ message: string }> {
 
 // ─── Alerts ─────────────────────────────────────────────────────────────────
 
+export type AlertSeverity = 'low' | 'medium' | 'high' | 'critical'
+
 export interface Alert {
-  id: string
-  type: string
-  severity: string
-  message: string
-  acknowledged: boolean
-  resolved: boolean
-  created_at: string
+  alert_id: string
+  rule_id: string
+  severity: AlertSeverity
+  status: 'triggered' | 'acknowledged' | 'resolved' | 'suppressed'
+  title: string
+  description: string
+  metric_value: number
+  threshold_value: number
+  triggered_at: string
+  acknowledged_at: string | null
+  acknowledged_by: string | null
 }
 
 export interface AlertChannel {
-  id: string
+  channel_id: string
+  channel_type: string
   name: string
-  type: string
-  config: Record<string, unknown>
-  is_active: boolean
+  enabled: boolean
 }
 
 export interface AlertRule {
-  id: string
+  rule_id: string
   name: string
-  condition: string
-  threshold: number
-  channel_id: string
-  is_active: boolean
-  created_at: string
+  description: string
+  severity: AlertSeverity
+  metric_name: string
+  comparison_operator: string
+  threshold_value: number
+  enabled: boolean
+}
+
+export interface AlertingHealth {
+  /** 'healthy' while the rules are being checked. */
+  status: string
+}
+
+export async function getAlertingHealth(): Promise<AlertingHealth> {
+  const response = await januaClient.http.get<AlertingHealth>('/api/v1/alerts/health')
+  return response.data
 }
 
 export async function getActiveAlerts(): Promise<Alert[]> {
@@ -478,36 +494,6 @@ export async function getAlertChannels(): Promise<AlertChannel[]> {
 
 export async function getAlertRules(): Promise<AlertRule[]> {
   const response = await januaClient.http.get<AlertRule[]>('/api/v1/alerts/rules')
-  return response.data
-}
-
-export async function createChannel(data: Partial<AlertChannel>): Promise<AlertChannel> {
-  const response = await januaClient.http.post<AlertChannel>('/api/v1/alerts/channels', data)
-  return response.data
-}
-
-export async function deleteChannel(channelId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.delete<{ message: string }>(`/api/v1/alerts/channels/${channelId}`)
-  return response.data
-}
-
-export async function createRule(data: Partial<AlertRule>): Promise<AlertRule> {
-  const response = await januaClient.http.post<AlertRule>('/api/v1/alerts/rules', data)
-  return response.data
-}
-
-export async function updateRule(ruleId: string, data: Partial<AlertRule>): Promise<AlertRule> {
-  const response = await januaClient.http.put<AlertRule>(`/api/v1/alerts/rules/${ruleId}`, data)
-  return response.data
-}
-
-export async function toggleRule(ruleId: string, isActive: boolean): Promise<AlertRule> {
-  const response = await januaClient.http.patch<AlertRule>(`/api/v1/alerts/rules/${ruleId}`, { is_active: isActive })
-  return response.data
-}
-
-export async function deleteRule(ruleId: string): Promise<{ message: string }> {
-  const response = await januaClient.http.delete<{ message: string }>(`/api/v1/alerts/rules/${ruleId}`)
   return response.data
 }
 
