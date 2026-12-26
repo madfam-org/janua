@@ -29,7 +29,6 @@ jest.mock('@/components/audit/audit-stream', () => ({ AuditStream: () => null })
 
 import AlertsPage from './settings/alerts/page'
 import AuditLogsPage from './audit-logs/page'
-import BillingPage from './settings/billing/page'
 import RolesPage from './settings/roles/page'
 import { ConsentRecords, RequestHistory } from './compliance/components'
 
@@ -46,12 +45,6 @@ describe('a list that did not load', () => {
       /no active alerts|checks are passing|no notification channels|no custom alert rules/i,
     ],
     ['audit logs', <AuditLogsPage key="audit" />, ['The audit logs'], /no audit logs found/i],
-    [
-      'billing',
-      <BillingPage key="billing" />,
-      ['Your payment methods', 'Your invoices'],
-      /no payment methods|no invoices yet/i,
-    ],
     ['roles', <RolesPage key="roles" />, ['Roles'], /no custom roles yet/i],
     [
       'data requests',
