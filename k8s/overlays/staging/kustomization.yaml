@@ -10,7 +10,7 @@ images:
 - digest: sha256:946d4946e3f28cabaac838d3be3153e7ca28e132c1a9bff4724b8b46a83258ee
   name: ghcr.io/madfam-org/janua-admin
   newName: ghcr.io/madfam-org/janua-admin
-- digest: sha256:12212f1288eb27085c101363e531d7201042fcfb85bd02efaa979f2d7c3996b4
+- digest: sha256:592a2efe2fac90177d1ee9818e9f9913a6e98d8a2c7b8d254cf45ffe22c9cd63
   name: ghcr.io/madfam-org/janua-api
   newName: ghcr.io/madfam-org/janua-api
 - digest: sha256:af87a97f6a70f1261b3a13bec2ab7b2f00768c7c35d9e1897edba89fc16850e2
