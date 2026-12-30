@@ -83,7 +83,7 @@ const settingsSections: SettingsSection[] = [
   },
   {
     title: 'Security Alerts',
-    description: 'Configure security notifications and alert rules',
+    description: 'See active alerts and the rules that raise them',
     href: '/settings/alerts',
     icon: <Bell className="size-5" />,
   },
