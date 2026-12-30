@@ -10,16 +10,17 @@ import time
 from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 
 from ..models import LegacyWebhookEvent as WebhookEvent
-from ..models import WebhookDelivery, WebhookEndpoint, WebhookStatus
+from ..models import User, UserStatus, WebhookDelivery, WebhookEndpoint, WebhookStatus
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +98,10 @@ class WebhookService:
         data: Dict[str, Any],
         user_id: Optional[str] = None,
         organization_id: Optional[str] = None,
+        endpoint: Optional[WebhookEndpoint] = None,
     ) -> None:
         """
-        Trigger a webhook event for all registered endpoints
+        Trigger a webhook event for the endpoints that may receive it
 
         Args:
             db: Database session
@@ -107,6 +109,7 @@ class WebhookService:
             data: Event data payload
             user_id: Associated user ID
             organization_id: Associated organization ID
+            endpoint: Send to this endpoint alone, whatever it subscribes to
         """
         try:
             # Create webhook event record
@@ -117,7 +120,10 @@ class WebhookService:
             await db.commit()
 
             # Get active endpoints for this event type
-            endpoints = await self._get_active_endpoints(db, event_type, organization_id)
+            if endpoint:
+                endpoints = [endpoint]
+            else:
+                endpoints = await self._get_active_endpoints(db, event_type, organization_id)
 
             if not endpoints:
                 logger.debug(f"No active endpoints for event {event_type}")
@@ -145,7 +151,12 @@ class WebhookService:
     async def _get_active_endpoints(
         self, db: AsyncSession, event_type: WebhookEventType, organization_id: Optional[str] = None
     ) -> List[WebhookEndpoint]:
-        """Active endpoints subscribed to an event type.
+        """Active endpoints that may receive an event of this type.
+
+        An event of one organization goes to that organization's endpoints. An event without one is about the whole
+        platform, so it goes only to endpoints that belong to no organization and that either an active platform
+        administrator owns or nobody does: an endpoint without an owner is the platform's own, added by an operator.
+        The API always records an owner.
 
         The subscription is matched in Python, not with `WebhookEndpoint.events.contains(...)`: on Janua's
         Text-based JSON type that compiles to `LIKE`, which PostgreSQL rejects for a JSONB column (2026-11-16).
@@ -154,6 +165,14 @@ class WebhookService:
         query = select(WebhookEndpoint).where(WebhookEndpoint.is_active == True)  # noqa: E712 - SQL expression
         if organization_id:
             query = query.where(WebhookEndpoint.organization_id == organization_id)
+        else:
+            administrators = select(User.id).where(
+                User.is_admin.is_(True), User.status == UserStatus.ACTIVE
+            )
+            query = query.where(
+                WebhookEndpoint.organization_id.is_(None),
+                or_(WebhookEndpoint.user_id.is_(None), WebhookEndpoint.user_id.in_(administrators)),
+            )
         wanted = getattr(event_type, "value", event_type)
         result = await db.execute(query)
         return [endpoint for endpoint in result.scalars().all() if wanted in (endpoint.events or [])]
@@ -259,8 +278,10 @@ class WebhookService:
         organization_id: Optional[str] = None,
         description: Optional[str] = None,
         headers: Optional[Dict[str, str]] = None,
+        *,
+        user_id: Optional[UUID],
     ) -> WebhookEndpoint:
-        """Register a new webhook endpoint"""
+        """Register a new webhook endpoint, saved together with its owner"""
 
         # Generate secret for signature verification
         secret = hashlib.sha256(f"{url}{time.time()}".encode()).hexdigest()
@@ -269,6 +290,7 @@ class WebhookService:
             url=url,
             secret=secret,
             events=events,
+            user_id=user_id,
             organization_id=organization_id,
             description=description,
             headers=headers,
@@ -401,7 +423,11 @@ class WebhookService:
         }
 
         await self.trigger_event(
-            db, WebhookEventType.SYSTEM_ALERT, test_data, organization_id=endpoint.organization_id
+            db,
+            WebhookEventType.SYSTEM_ALERT,
+            test_data,
+            organization_id=endpoint.organization_id,
+            endpoint=endpoint,
         )
 
         return True

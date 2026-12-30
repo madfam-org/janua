@@ -6,6 +6,7 @@ Tests for webhook event notifications and delivery
 import hashlib
 import hmac
 from datetime import datetime
+from uuid import uuid4
 
 import pytest
 
@@ -561,11 +562,17 @@ class TestEndpointMutationLogging:
         caplog.set_level("INFO", logger=self.LOGGER_NAME)
         db = _async_session()
 
+        owner = uuid4()
+
         endpoint = await service.register_endpoint(
-            db, url="https://hooks.example.test/janua", events=[WebhookEventType.USER_CREATED]
+            db,
+            url="https://hooks.example.test/janua",
+            events=[WebhookEventType.USER_CREATED],
+            user_id=owner,
         )
 
         assert endpoint.url == "https://hooks.example.test/janua"
+        assert endpoint.user_id == owner
         db.commit.assert_awaited_once()
         (record,) = self._messages(caplog, "Registered webhook endpoint")
         assert record.url == "https://hooks.example.test/janua"
