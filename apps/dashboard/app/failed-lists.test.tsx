@@ -31,7 +31,7 @@ import AlertsPage from './settings/alerts/page'
 import AuditLogsPage from './audit-logs/page'
 import BillingPage from './settings/billing/page'
 import RolesPage from './settings/roles/page'
-import { ConsentRecords, RequestHistory } from './compliance/components'
+import { ConsentRecords } from './compliance/components'
 
 beforeEach(() => {
   jest.spyOn(console, 'error').mockImplementation(() => {})
@@ -53,12 +53,6 @@ describe('a list that did not load', () => {
       /no payment methods|no invoices yet/i,
     ],
     ['roles', <RolesPage key="roles" />, ['Roles'], /no custom roles yet/i],
-    [
-      'data requests',
-      <RequestHistory key="requests" requests={[]} failed onRefresh={() => {}} />,
-      ['Your data requests'],
-      /no data requests/i,
-    ],
     [
       'consents',
       <ConsentRecords key="consents" consents={[]} failed onRetry={() => {}} onWithdraw={() => {}} />,

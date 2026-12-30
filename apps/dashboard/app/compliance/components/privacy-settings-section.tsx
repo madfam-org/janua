@@ -3,13 +3,13 @@
 import { Loader2 } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@janua/ui'
 import { Button } from '@janua/ui'
-import type { PrivacyPreferences } from '../types'
+import type { PrivacySettings } from '@/lib/api'
 import { PROFILE_VISIBILITY_OPTIONS } from '../constants'
 import { ToggleSetting } from './toggle-setting'
 
 interface PrivacySettingsSectionProps {
-  preferences: PrivacyPreferences
-  onPreferencesChange: (prefs: PrivacyPreferences) => void
+  preferences: PrivacySettings
+  onPreferencesChange: (preferences: PrivacySettings) => void
   onSave: () => void
   saving: boolean
 }
@@ -20,7 +20,7 @@ export function PrivacySettingsSection({
   onSave,
   saving,
 }: PrivacySettingsSectionProps) {
-  const updatePref = <K extends keyof PrivacyPreferences>(key: K, value: PrivacyPreferences[K]) => {
+  const updatePref = <K extends keyof PrivacySettings>(key: K, value: PrivacySettings[K]) => {
     onPreferencesChange({ ...preferences, [key]: value })
   }
 
@@ -35,16 +35,16 @@ export function PrivacySettingsSection({
         <div className="space-y-4">
           <h3 className="text-lg font-semibold">Data Collection & Analytics</h3>
           <ToggleSetting
-            label="Analytics & Performance"
-            description="Allow us to collect anonymous usage data to improve the product"
-            checked={preferences.analytics}
-            onChange={(checked) => updatePref('analytics', checked)}
+            label="Analytics"
+            description="Allow your usage to be measured to improve the product"
+            checked={preferences.analytics_tracking}
+            onChange={(checked) => updatePref('analytics_tracking', checked)}
           />
           <ToggleSetting
-            label="Activity Tracking"
-            description="Track your activity for personalized recommendations"
-            checked={preferences.activity_tracking}
-            onChange={(checked) => updatePref('activity_tracking', checked)}
+            label="Personalization"
+            description="Allow your activity to be used for personalized recommendations"
+            checked={preferences.personalization}
+            onChange={(checked) => updatePref('personalization', checked)}
           />
         </div>
 
@@ -53,15 +53,21 @@ export function PrivacySettingsSection({
           <h3 className="text-lg font-semibold">Marketing & Communications</h3>
           <ToggleSetting
             label="Marketing Emails"
-            description="Receive promotional emails and product updates"
-            checked={preferences.marketing}
-            onChange={(checked) => updatePref('marketing', checked)}
+            description="Receive promotional emails"
+            checked={preferences.email_marketing}
+            onChange={(checked) => updatePref('email_marketing', checked)}
           />
           <ToggleSetting
-            label="Email Notifications"
-            description="Receive important account and security notifications"
-            checked={preferences.email_notifications}
-            onChange={(checked) => updatePref('email_notifications', checked)}
+            label="Product Updates"
+            description="Receive emails about changes to the product"
+            checked={preferences.email_product_updates}
+            onChange={(checked) => updatePref('email_product_updates', checked)}
+          />
+          <ToggleSetting
+            label="Security Alerts"
+            description="Receive emails about the security of your account"
+            checked={preferences.email_security_alerts}
+            onChange={(checked) => updatePref('email_security_alerts', checked)}
           />
         </div>
 
@@ -76,7 +82,7 @@ export function PrivacySettingsSection({
           />
 
           <div className="space-y-2 rounded-lg border p-4">
-            <label className="font-medium">Profile Visibility</label>
+            <p className="font-medium">Profile Visibility</p>
             <p className="text-muted-foreground text-sm">Control who can see your profile</p>
             <div className="mt-3 space-y-2">
               {PROFILE_VISIBILITY_OPTIONS.map((option) => (
@@ -93,9 +99,7 @@ export function PrivacySettingsSection({
                     name="profile_visibility"
                     value={option.value}
                     checked={preferences.profile_visibility === option.value}
-                    onChange={(e) =>
-                      updatePref('profile_visibility', e.target.value as 'public' | 'private' | 'organization')
-                    }
+                    onChange={(e) => updatePref('profile_visibility', e.target.value)}
                     className="mt-1 size-4"
                   />
                   <div>
