@@ -96,8 +96,11 @@ jobs:
           # Every --ignore-vuln has a row in docs/security/dependency-security-exceptions.md.
           # CVE-2026-137940 (Pillow 13.0.0, PIL.ImageMath): no fixed release exists and
           # nothing installed calls ImageMath. Remove it when a fixed Pillow is locked.
+          # GHSA-g75f-g53v-794x (bleach 6.4.0, linkify with parse_email): no fixed release
+          # exists and the API calls only bleach.clean. Remove it when a fixed bleach is locked.
           pip-audit -r requirements.txt \
             --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln GHSA-g75f-g53v-794x \
             --format json \
             --output pip-audit-report.json
 
