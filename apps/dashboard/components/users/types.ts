@@ -1,50 +1,19 @@
-// User types for the data table
+import type { AdminUser } from '@/lib/api'
 
-export type UserStatus = 'active' | 'inactive' | 'banned' | 'suspended' | 'pending'
-export type UserRole = 'owner' | 'admin' | 'member' | 'viewer'
+export type { AdminUser as User, UserStatus } from '@/lib/api'
 
-export interface User {
-  id: string
-  email: string
-  firstName: string
-  lastName: string
-  status: UserStatus
-  role: UserRole
-  mfaEnabled: boolean
-  lastSignIn: string | null
-  createdAt: string
-  sessionsCount: number
-  authMethods: string[]
-  emailVerified?: boolean
-  phoneNumber?: string
-  avatarUrl?: string
-  organizations?: number
-  isAdmin?: boolean
-  lockedOut?: boolean
-}
+/** Janua marks people as platform administrators or not; other roles belong to organizations. */
+export type UserRole = 'admin' | 'member'
 
-export type UserActionType =
-  | 'reset_password'
-  | 'suspend'
-  | 'reactivate'
-  | 'ban'
-  | 'unban'
-  | 'unlock'
-  | 'view_sessions'
-  | 'view_detail'
-  | 'delete'
-  | 'change_role'
+export type UserActionType = 'reset_password' | 'suspend' | 'reactivate' | 'unlock' | 'delete'
 
+/** Something to confirm and then do to one or more people. */
 export interface UserAction {
   type: UserActionType
-  userId: string
-  userName?: string
+  users: Pick<AdminUser, 'id' | 'email' | 'first_name' | 'last_name'>[]
 }
 
-export interface PaginatedResponse<T> {
-  items: T[]
-  total: number
-  page: number
-  per_page: number
-  pages: number
+/** The person's name, or their email when Janua has no name. */
+export function displayName(user: Pick<AdminUser, 'email' | 'first_name' | 'last_name'>) {
+  return [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email
 }

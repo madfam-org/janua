@@ -1,17 +1,13 @@
 'use client'
 
+import Link from 'next/link'
 import { ColumnDef } from '@tanstack/react-table'
 import {
   MoreHorizontal,
   ArrowUpDown,
   KeyRound,
-  Ban,
-  Eye,
   Trash2,
-  UserCog,
-  CheckCircle2,
   Shield,
-  Unlock,
   Pause,
   Play,
   ExternalLink,
@@ -26,7 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@janua/ui'
-import type { User, UserAction } from './types'
+import { displayName, type User, type UserAction, type UserActionType } from './types'
 import { StatusBadge } from './status-badge'
 import { RoleBadge } from './role-badge'
 import { parseApiDate } from '@/lib/dates'
@@ -47,12 +43,12 @@ export const columns: ColumnDef<User>[] = [
     cell: ({ row }) => (
       <Checkbox
         checked={row.getIsSelected()}
+        disabled={!row.getCanSelect()}
         onCheckedChange={(value) => row.toggleSelected(!!value)}
-        aria-label="Select row"
+        aria-label={`Select ${displayName(row.original)}`}
       />
     ),
     enableSorting: false,
-    enableHiding: false,
   },
   {
     accessorKey: 'email',
@@ -67,60 +63,49 @@ export const columns: ColumnDef<User>[] = [
         </Button>
       )
     },
-    cell: ({ row, table }) => {
+    cell: ({ row }) => {
       const user = row.original
-      const meta = table.options.meta as { onAction: (action: UserAction) => void }
       return (
-        <button
-          className="flex flex-col text-left hover:underline"
-          onClick={() => meta.onAction({ type: 'view_detail', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
+        <Link
+          href={`/users/${user.id}`}
+          title={user.email}
+          className="flex max-w-64 flex-col text-left hover:underline"
         >
-          <span className="font-medium">
-            {user.firstName} {user.lastName}
-          </span>
-          <span className="text-muted-foreground text-sm">{user.email}</span>
-        </button>
+          <span className="truncate font-medium">{displayName(user)}</span>
+          {displayName(user) !== user.email && (
+            <span className="text-muted-foreground truncate text-sm">{user.email}</span>
+          )}
+        </Link>
       )
     },
   },
   {
     accessorKey: 'status',
     header: 'Status',
-    cell: ({ row }) => <StatusBadge status={row.getValue('status')} />,
-    filterFn: (row, id, value) => {
-      return value.includes(row.getValue(id))
-    },
+    cell: ({ row }) => <StatusBadge status={row.original.status} />,
   },
   {
-    accessorKey: 'role',
+    accessorKey: 'is_admin',
     header: 'Role',
-    cell: ({ row }) => <RoleBadge role={row.getValue('role')} />,
-    filterFn: (row, id, value) => {
-      return value.includes(row.getValue(id))
-    },
+    cell: ({ row }) => <RoleBadge role={row.original.is_admin ? 'admin' : 'member'} />,
   },
   {
-    accessorKey: 'mfaEnabled',
+    accessorKey: 'mfa_enabled',
     header: 'MFA',
-    cell: ({ row }) => {
-      const mfaEnabled = row.getValue('mfaEnabled') as boolean
-      return mfaEnabled ? (
-        <Shield className="size-4 text-green-600 dark:text-green-400" />
+    cell: ({ row }) =>
+      row.original.mfa_enabled ? (
+        <Shield className="size-4 text-green-600 dark:text-green-400" role="img" aria-label="On" />
       ) : (
-        <span className="text-muted-foreground text-sm">-</span>
-      )
-    },
+        <span className="text-muted-foreground text-sm">Off</span>
+      ),
   },
   {
-    accessorKey: 'sessionsCount',
+    accessorKey: 'sessions_count',
     header: 'Sessions',
-    cell: ({ row }) => {
-      const count = row.getValue('sessionsCount') as number
-      return <span className="text-sm">{count}</span>
-    },
+    cell: ({ row }) => <span className="text-sm">{row.original.sessions_count}</span>,
   },
   {
-    accessorKey: 'lastSignIn',
+    accessorKey: 'last_sign_in_at',
     header: ({ column }) => {
       return (
         <Button
@@ -133,7 +118,7 @@ export const columns: ColumnDef<User>[] = [
       )
     },
     cell: ({ row }) => {
-      const lastSignIn = row.getValue('lastSignIn') as string | null
+      const lastSignIn = row.original.last_sign_in_at
       if (!lastSignIn) return <span className="text-muted-foreground text-sm">Never</span>
       return (
         <span className="text-sm">
@@ -144,94 +129,52 @@ export const columns: ColumnDef<User>[] = [
   },
   {
     id: 'actions',
-    enableHiding: false,
     cell: ({ row, table }) => {
       const user = row.original
       const meta = table.options.meta as { onAction: (action: UserAction) => void }
+      const ask = (type: UserActionType) => () => meta.onAction({ type, users: [user] })
 
       return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" className="size-8 p-0">
-              <span className="sr-only">Open menu</span>
+              <span className="sr-only">Actions for {displayName(user)}</span>
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-            <DropdownMenuItem
-              onClick={() => meta.onAction({ type: 'view_detail', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-            >
-              <ExternalLink className="mr-2 size-4" />
-              View Details
+            <DropdownMenuItem asChild>
+              <Link href={`/users/${user.id}`}>
+                <ExternalLink className="mr-2 size-4" />
+                View Details
+              </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => meta.onAction({ type: 'reset_password', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-            >
-              <KeyRound className="mr-2 size-4" />
-              Reset Password
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => meta.onAction({ type: 'view_sessions', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-            >
-              <Eye className="mr-2 size-4" />
-              View Sessions
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => meta.onAction({ type: 'change_role', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-            >
-              <UserCog className="mr-2 size-4" />
-              Change Role
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {user.lockedOut && (
-              <DropdownMenuItem
-                onClick={() => meta.onAction({ type: 'unlock', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-              >
-                <Unlock className="mr-2 size-4" />
-                Unlock Account
+            {user.status === 'active' && (
+              <DropdownMenuItem onClick={ask('reset_password')}>
+                <KeyRound className="mr-2 size-4" />
+                Send Password Reset
               </DropdownMenuItem>
             )}
-            {user.status === 'suspended' ? (
-              <DropdownMenuItem
-                onClick={() => meta.onAction({ type: 'reactivate', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-              >
+            {user.status !== 'deleted' && <DropdownMenuSeparator />}
+            {user.status === 'suspended' && (
+              <DropdownMenuItem onClick={ask('reactivate')}>
                 <Play className="mr-2 size-4" />
                 Reactivate User
               </DropdownMenuItem>
-            ) : user.status === 'active' ? (
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => meta.onAction({ type: 'suspend', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-              >
+            )}
+            {user.status === 'active' && (
+              <DropdownMenuItem className="text-destructive" onClick={ask('suspend')}>
                 <Pause className="mr-2 size-4" />
                 Suspend User
               </DropdownMenuItem>
-            ) : null}
-            {user.status === 'banned' && (
-              <DropdownMenuItem
-                onClick={() => meta.onAction({ type: 'unban', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-              >
-                <CheckCircle2 className="mr-2 size-4" />
-                Unban User
+            )}
+            {user.status !== 'deleted' && (
+              <DropdownMenuItem className="text-destructive" onClick={ask('delete')}>
+                <Trash2 className="mr-2 size-4" />
+                Delete User
               </DropdownMenuItem>
             )}
-            {user.status !== 'banned' && (
-              <DropdownMenuItem
-                className="text-destructive"
-                onClick={() => meta.onAction({ type: 'ban', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-              >
-                <Ban className="mr-2 size-4" />
-                Ban User
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem
-              className="text-destructive"
-              onClick={() => meta.onAction({ type: 'delete', userId: user.id, userName: `${user.firstName} ${user.lastName}` })}
-            >
-              <Trash2 className="mr-2 size-4" />
-              Delete User
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )
