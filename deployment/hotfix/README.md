@@ -59,7 +59,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19h | [Private release 08](janua-api-private-08/README.md) | #933 | `c5de0189`; `routers/v1/admin.py` is production's copy with #933's hunk | `services/token_revocation.py`, `services/auth_account_methods.py`, `routers/v1/sessions.py`, `routers/v1/devices.py`, `routers/v1/admin.py` | `sha256:6a02da29…` | Private release pin |
 | 19i | [Private release 09](janua-api-private-09/README.md) | API maintenance | Private | `routers/v1/guest.py`, `routers/v1/guest_invites.py` | `sha256:d4c45393…` | Private release pin |
 | 19j | [Private release 10](janua-api-private-10/README.md) | #941 | `553937a0` | `routers/v1/organization_members.py` | `sha256:38d104d2…` | Private release pin |
-| 19k | [Private release 12](janua-api-private-12/README.md) | API maintenance | Private | two files, named here once published | `sha256:725cea00…` | Private release pin |
+| 19k | [Private release 12](janua-api-private-12/README.md) | API maintenance | Private | `services/webhooks.py`, `routers/v1/webhooks.py` | `sha256:725cea00…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
