@@ -33,19 +33,19 @@ from app.services.webhooks import WebhookEventType
 from ...models import EmailVerification, User, UserStatus
 
 
-async def _resolve_signup_tenant(db: Session, client_id: Optional[str]):
-    """Resolve the organization a self-signup should be scoped to, or None.
+async def _resolve_signup_client(db: Session, client_id: Optional[str]):
+    """Resolve the app a self-signup came through, or None.
 
     Keyed off the app's OAuth ``client_id`` exactly as the data-api token seam
     is (`oauth_provider._data_api_claims`): the client is registered FOR a
     tenant, so its ``organization_id`` is the tenant a user signing up through
     that app belongs to.
 
-    Returns the org UUID only when the client exists, is active, AND is
-    org-bound. Every other case — no client_id, unknown/inactive client, or a
-    client with no organization — returns None so the signup proceeds as an
-    ordinary untenanted account. This is a soft hint by design: a wrong or stale
-    client_id must never turn a valid signup into an error.
+    Returns the client only when it exists and is active. No client_id or an
+    unknown/inactive client returns None, so the signup proceeds as an ordinary
+    untenanted account; so does a client with no organization. This is a soft
+    hint by design: a wrong or stale client_id must never turn a valid signup
+    into an error.
     """
     if not client_id:
         return None
@@ -55,7 +55,24 @@ async def _resolve_signup_tenant(db: Session, client_id: Optional[str]):
     oauth_client = result.scalar_one_or_none()
     if not oauth_client or not oauth_client.is_active:
         return None
-    return oauth_client.organization_id
+    return oauth_client
+
+
+def _signup_origin(oauth_client) -> dict:
+    """Where a new account came from, for the ``user.created`` event.
+
+    The app names itself, so this is a statement, not proof. Null means that
+    Janua does not know: a receiver must not read a null organization as «this
+    person came on their own».
+    """
+    if oauth_client is None:
+        return {"client_id": None, "app": None, "organization_id": None}
+    organization_id = oauth_client.organization_id
+    return {
+        "client_id": oauth_client.client_id,
+        "app": oauth_client.name,
+        "organization_id": str(organization_id) if organization_id else None,
+    }
 
 
 @router.post("/signup", response_model=SignInResponse)
@@ -78,7 +95,10 @@ async def sign_up(
     # the created row — be scoped to exactly the pool the DB partial indexes
     # enforce, so the app and the DB agree. Soft hint: no/unknown/not-org-bound
     # client_id → None → the untenanted pool, exactly as before tenanting existed.
-    signup_org_id = await _resolve_signup_tenant(db, signup_data.client_id)
+    signup_client = await _resolve_signup_client(db, signup_data.client_id)
+    signup_org_id = signup_client.organization_id if signup_client else None
+    # Read before the first commit, which may expire the client's row.
+    signup_origin = _signup_origin(signup_client)
 
     # Check if email already exists WITHIN the target pool. Scoping to
     # `tenant_id == signup_org_id` (or `IS NULL` for the untenanted pool) mirrors
@@ -178,6 +198,9 @@ async def sign_up(
                     "last_name": user.last_name,
                     "username": user.username,
                     "created_at": user.created_at.isoformat() if user.created_at else None,
+                    # In the data, never as the event's organization: that would
+                    # send the event to that organization's endpoints instead.
+                    "signup": signup_origin,
                 },
                 user_id=str(user.id),
             )
