@@ -293,39 +293,6 @@ export async function createCheckout(data: CreateCheckoutRequest): Promise<Check
   return response.data
 }
 
-// ─── Email Templates ────────────────────────────────────────────────────────
-
-export interface EmailTemplate {
-  id: string
-  name: string
-  subject: string
-  body_html: string
-  body_text?: string
-  variables: string[]
-  is_custom: boolean
-  updated_at: string
-}
-
-export async function listEmailTemplates(): Promise<EmailTemplate[]> {
-  const response = await januaClient.http.get<EmailTemplate[]>('/api/v1/email/templates')
-  return response.data
-}
-
-export async function updateEmailTemplate(id: string, data: Partial<EmailTemplate>): Promise<EmailTemplate> {
-  const response = await januaClient.http.put<EmailTemplate>(`/api/v1/email/templates/${id}`, data)
-  return response.data
-}
-
-export async function resetEmailTemplate(id: string): Promise<EmailTemplate> {
-  const response = await januaClient.http.post<EmailTemplate>(`/api/v1/email/templates/${id}/reset`)
-  return response.data
-}
-
-export async function previewEmailTemplate(id: string): Promise<{ html: string }> {
-  const response = await januaClient.http.get<{ html: string }>(`/api/v1/email/templates/${id}/preview`)
-  return response.data
-}
-
 // ─── System Settings ────────────────────────────────────────────────────────
 
 export interface CorsOrigin {
@@ -399,7 +366,7 @@ export async function createRole(data: { name: string; description?: string; per
 }
 
 export async function updateRole(id: string, data: Partial<{ name: string; description: string; permissions: string[] }>): Promise<Role> {
-  const response = await januaClient.http.put<Role>(`/api/v1/roles/${id}`, data)
+  const response = await januaClient.http.patch<Role>(`/api/v1/roles/${id}`, data)
   return response.data
 }
 

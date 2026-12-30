@@ -19,7 +19,6 @@ import {
   UserCog,
   Globe,
   CreditCard,
-  Mail,
   Server,
 } from 'lucide-react'
 
@@ -104,12 +103,6 @@ const settingsSections: SettingsSection[] = [
     description: 'Manage your subscription, payment methods, and invoices',
     href: '/settings/billing',
     icon: <CreditCard className="size-5" />,
-  },
-  {
-    title: 'Email Templates',
-    description: 'Customize transactional emails sent to your users',
-    href: '/settings/email-templates',
-    icon: <Mail className="size-5" />,
   },
   {
     title: 'System Settings',
