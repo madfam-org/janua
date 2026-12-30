@@ -140,6 +140,8 @@ async def list_organizations(
                 or getattr(org, "billing_plan", None)
                 or "community",
                 owner_email=owner_email,
+                role="owner" if org.owner_id == current_user.id else role,
+                janua_tier=(org.product_tiers or {}).get("janua"),
             )
         )
 

@@ -29,6 +29,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.config import settings
 from app.core.database import get_db
+from app.database import get_db as get_organizations_db
 from app.dependencies import get_current_user
 from app.main import app
 from app.models import (
@@ -133,6 +134,7 @@ async def checkout_env():
     current = {"user": owner}
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_organizations_db] = override_get_db
     app.dependency_overrides[get_current_user] = lambda: current["user"]
 
     settings.DHANAM_FEDERATION_URL = DHANAM_BASE
@@ -400,7 +402,9 @@ async def test_invalid_plan_id_returns_400_without_calling_dhanam(checkout_env: 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_dashboard_scale_plan_returns_400_and_never_sells_dhanam_pro(checkout_env: CheckoutEnv):
+async def test_dashboard_scale_plan_returns_400_and_never_sells_dhanam_pro(
+    checkout_env: CheckoutEnv,
+):
     response = await checkout_env.client.post(
         CHECKOUT_URL, json=_checkout_payload(checkout_env, plan_id="scale")
     )
@@ -430,6 +434,79 @@ async def test_plain_member_gets_403_without_calling_dhanam(checkout_env: Checko
 
     assert response.status_code == 403
     assert not respx.calls
+
+
+async def _set_tiers(env: CheckoutEnv, tiers: dict) -> None:
+    async with env.session_factory() as session:
+        organization = await session.get(Organization, env.org.id)
+        organization.product_tiers = tiers
+        await session.commit()
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize("plan_id", ["pro", "pro_yearly"])
+async def test_a_plan_the_organization_already_has_is_not_sold_twice(
+    checkout_env: CheckoutEnv, plan_id: str
+):
+    await _set_tiers(checkout_env, {"janua": "pro"})
+
+    response = await checkout_env.client.post(
+        CHECKOUT_URL, json=_checkout_payload(checkout_env, plan_id=plan_id)
+    )
+
+    assert response.status_code == 409
+    assert "already has this plan" in response.text
+    assert not respx.calls
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_the_same_tier_of_another_product_does_not_block_the_sale(checkout_env: CheckoutEnv):
+    await _set_tiers(checkout_env, {"enclii": "pro", "janua": "essentials"})
+    _, checkout_route = _mock_dhanam()
+
+    response = await checkout_env.client.post(CHECKOUT_URL, json=_checkout_payload(checkout_env))
+
+    assert response.status_code == 200
+    assert checkout_route.called
+
+
+# ---------------------------------------------------------------------------
+# What the dashboard's billing page reads before offering a plan
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_organization_list_says_who_may_buy_and_which_janua_plan_is_active(
+    checkout_env: CheckoutEnv,
+):
+    # Ownership is not repeated as a role, and `plan` covers every product.
+    async with checkout_env.session_factory() as session:
+        session.add(
+            OrganizationMember(
+                organization_id=checkout_env.org.id,
+                user_id=checkout_env.owner.id,
+                role="member",
+            )
+        )
+        await session.commit()
+
+    async def listed(user: User) -> dict:
+        checkout_env.act_as(user)
+        response = await checkout_env.client.get("/api/v1/organizations/")
+        assert response.status_code == 200, response.text
+        (organization,) = response.json()["organizations"]
+        return organization
+
+    await _set_tiers(checkout_env, {"enclii": "pro"})
+    assert (await listed(checkout_env.owner))["role"] == "owner"
+    assert (await listed(checkout_env.admin_member))["role"] == "admin"
+    member = await listed(checkout_env.plain_member)
+    assert (member["role"], member["janua_tier"]) == ("member", None)
+
+    await _set_tiers(checkout_env, {"enclii": "pro", "janua": "pro"})
+    assert (await listed(checkout_env.plain_member))["janua_tier"] == "pro"
 
 
 # ---------------------------------------------------------------------------
