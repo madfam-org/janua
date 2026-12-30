@@ -208,12 +208,8 @@ async def create_webhook_endpoint(
         organization_id=organization_id,
         description=endpoint_data.description,
         headers=endpoint_data.headers,
+        user_id=current_user.id,
     )
-
-    # Add user association
-    endpoint.user_id = current_user.id
-    await db.commit()
-    await db.refresh(endpoint)
 
     return endpoint
 

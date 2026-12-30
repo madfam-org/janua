@@ -1,10 +1,12 @@
 # API maintenance release 12
 
 Owner-approved private API release, 2026-12-30. This release uses the
-production image for private release 10 as its parent. The private build
-verified two file changes and identical migrations and image settings. An
-independent job verified the signed receipt, pulled the image by digest and
-compared the installed files. The review and build records stay private.
+production image for private release 10 as its parent and changes two files:
+`services/webhooks.py` and `routers/v1/webhooks.py`, the same as the copies on
+`main`. Each webhook event now goes only to the endpoints it is meant for. The
+private build verified those two file changes and identical migrations and image
+settings. An independent job verified the signed receipt, pulled the image by
+digest and compared the installed files.
 
 | Field | Value |
 |---|---|

@@ -84,10 +84,20 @@ async def main():
         return SimpleNamespace(status_code=202, text="accepted")
     service.client = SimpleNamespace(post=post)
     async with AsyncSession(engine, expire_on_commit=False) as db:
-        for url, events in (("https://crm.example.test/hook", '["user.created"]'), ("https://other.example.test/hook", '["user.deleted"]')):
+        admin, member = uuid.uuid4(), uuid.uuid4()
+        for user, is_admin in ((admin, True), (member, False)):
             await db.execute(
-                text("INSERT INTO webhook_endpoints (id, url, secret, events, is_active) VALUES (:i, :u, 's', CAST(:e AS jsonb), true)"),
-                {"i": uuid.uuid4(), "u": url, "e": events},
+                text("INSERT INTO users (id, email, is_service_account, is_admin, status) VALUES (:i, :m, false, :a, 'ACTIVE')"),
+                {"i": user, "m": f"{user}@example.test", "a": is_admin},
+            )
+        for url, events, owner in (
+            ("https://crm.example.test/hook", '["user.created"]', admin),
+            ("https://other.example.test/hook", '["user.deleted"]', admin),
+            ("https://member.example.test/hook", '["user.created"]', member),
+        ):
+            await db.execute(
+                text("INSERT INTO webhook_endpoints (id, url, secret, events, is_active, user_id) VALUES (:i, :u, 's', CAST(:e AS jsonb), true, :o)"),
+                {"i": uuid.uuid4(), "u": url, "e": events, "o": owner},
             )
         await db.commit()
     async with AsyncSession(engine, expire_on_commit=False) as db:

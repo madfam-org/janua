@@ -258,6 +258,12 @@ Authorization: Bearer <token>
 
 ---
 
+## Which Endpoints Receive an Event
+
+- An event about an organization goes to the endpoints created with that `organization_id`.
+- An event about the whole platform, such as `user.created`, goes to the endpoints of platform administrators that belong to no organization.
+- A test event goes only to the endpoint under test.
+
 ## Event Types
 
 ### Authentication Events
