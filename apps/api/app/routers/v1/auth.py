@@ -205,7 +205,7 @@ from app.routers.v1.auth_shared import (  # noqa: E402,F401
     signups_enabled,
 )
 from app.routers.v1.auth_signin import (  # noqa: E402,F401
-    _resolve_signup_tenant,
+    _resolve_signup_client,
     check_session,
     sign_in,
     sign_up,

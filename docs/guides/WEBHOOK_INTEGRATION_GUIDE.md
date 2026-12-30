@@ -277,6 +277,23 @@ Authorization: Bearer <token>
 | `user.logout` | User logged out | User, session ID |
 | `user.login.failed` | Failed login attempt | Email, reason, IP |
 
+#### Where a new account came from
+
+The data of `user.created` carries a `signup` object:
+
+```json
+{
+  "signup": {
+    "client_id": "jnc_abc123",
+    "app": "Example App",
+    "organization_id": "7d9f2c1e-0000-4000-8000-000000000000"
+  }
+}
+```
+
+The app states its own `client_id` when it calls `POST /api/v1/auth/signup`, so this is a statement, not proof. A
+value is `null` when Janua does not know it. Do not read a `null` organization as "this person came on their own".
+
 ### Email Verification
 
 | Event | Description | Payload |
