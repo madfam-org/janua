@@ -235,7 +235,7 @@ export class HttpClient extends EventEmitter<SdkEventMap> {
       signal: timeout.signal
     };
 
-    if (config.data && config.method !== 'GET' && config.method !== 'DELETE') {
+    if (config.data && config.method !== 'GET') {
       requestInit.body = JSON.stringify(config.data);
     }
 

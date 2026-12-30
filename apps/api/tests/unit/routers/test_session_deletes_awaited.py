@@ -83,7 +83,10 @@ async def test_delete_passkey_awaits_delete():
 
     with patch.object(passkeys.AuthService, "verify_password", return_value=True):
         await passkeys.delete_passkey(
-            passkey_id=str(passkey.id), password="pw", current_user=user, db=db
+            passkey_id=str(passkey.id),
+            request=passkeys.PasskeyDeleteRequest(password="pw"),
+            current_user=user,
+            db=db,
         )
 
     db.delete.assert_awaited_once_with(passkey)

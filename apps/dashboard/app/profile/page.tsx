@@ -62,6 +62,7 @@ import {
 } from '@/lib/api'
 import { parseApiDate } from '@/lib/dates'
 import { LoadFailed } from '@/components/load-failed'
+import { RemovePasskeyForm } from '@/components/profile/remove-passkey-form'
 
 // ---------------------------------------------------------------------------
 // Type definitions
@@ -223,6 +224,7 @@ export default function ProfilePage() {
   const [registeringPasskey, setRegisteringPasskey] = useState(false)
   const [passkeyName, setPasskeyName] = useState('')
   const [showPasskeyNameInput, setShowPasskeyNameInput] = useState(false)
+  const [removingPasskeyId, setRemovingPasskeyId] = useState<string | null>(null)
 
   // Session state
   const [sessions, setSessions] = useState<UserSession[]>([])
@@ -575,20 +577,13 @@ export default function ProfilePage() {
     }
   }
 
-  const handleDeletePasskey = async (passkeyId: string) => {
-    if (!confirm('Are you sure you want to remove this passkey?')) return
+  // A refusal is shown by the form, next to the password that was refused.
+  const handleDeletePasskey = async (passkeyId: string, password: string) => {
+    await deletePasskey(passkeyId, password)
 
-    try {
-      await deletePasskey(passkeyId)
-
-      setPasskeys((prev) => prev.filter((p) => p.id !== passkeyId))
-      showNotification('success', 'Passkey removed')
-    } catch (err) {
-      showNotification(
-        'error',
-        err instanceof Error ? err.message : 'Failed to remove passkey',
-      )
-    }
+    setPasskeys((prev) => prev.filter((p) => p.id !== passkeyId))
+    setRemovingPasskeyId(null)
+    showNotification('success', 'Passkey removed')
   }
 
   // -------------------------------------------------------------------------
@@ -1464,14 +1459,22 @@ export default function ProfilePage() {
                           </div>
                         </div>
                       </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeletePasskey(passkey.id)}
-                      >
-                        <Trash2 className="mr-2 size-4" />
-                        Remove
-                      </Button>
+                      {removingPasskeyId === passkey.id ? (
+                        <RemovePasskeyForm
+                          onRemove={(password) => handleDeletePasskey(passkey.id, password)}
+                          onCancel={() => setRemovingPasskeyId(null)}
+                        />
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Remove ${passkey.name || 'unnamed passkey'}`}
+                          onClick={() => setRemovingPasskeyId(passkey.id)}
+                        >
+                          <Trash2 className="mr-2 size-4" />
+                          Remove
+                        </Button>
+                      )}
                     </div>
                   ))
                 )}

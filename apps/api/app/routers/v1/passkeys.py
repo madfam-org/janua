@@ -82,6 +82,16 @@ class PasskeyUpdateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
 
 
+class PasskeyDeleteRequest(BaseModel):
+    """Confirmation for removing a passkey.
+
+    The password comes in the body because an address, query string included,
+    is written to access logs and browser history.
+    """
+
+    password: str
+
+
 def get_rp_id() -> str:
     """Get Relying Party ID.
 
@@ -576,13 +586,20 @@ async def update_passkey(
 @router.delete("/{passkey_id}")
 async def delete_passkey(
     passkey_id: str,
-    password: str,  # Require password for security
+    request: PasskeyDeleteRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """Delete a passkey"""
+    """Delete a passkey, confirmed with the account's password"""
+    if not current_user.password_hash:
+        raise HTTPException(
+            status_code=400,
+            detail="This account has no password yet. Set one with the password reset on "
+            "the sign-in page, then remove the passkey.",
+        )
+
     # Verify password
-    if not AuthService.verify_password(password, current_user.password_hash):
+    if not AuthService.verify_password(request.password, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Invalid password")
 
     try:
