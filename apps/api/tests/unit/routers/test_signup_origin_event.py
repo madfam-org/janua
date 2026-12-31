@@ -12,7 +12,7 @@ import app.routers.v1.auth as auth_mod
 from app.routers.v1.auth import SignUpRequest, sign_up
 from app.services.webhooks import WebhookEventType
 
-UNKNOWN = {"client_id": None, "app": None, "organization_id": None}
+UNKNOWN = {"client_id": None, "app": None, "organization_id": None, "adult_confirmed": None}
 
 
 def _client(**overrides):
@@ -54,7 +54,7 @@ def _db(oauth_client):
     return db
 
 
-async def _event_after_signup(client_id, oauth_client):
+async def _event_after_signup(client_id, oauth_client, log_activity=None, **answers):
     trigger = AsyncMock()
     session = AsyncMock(return_value=("access", "refresh", MagicMock()))
     request = Request(
@@ -70,11 +70,15 @@ async def _event_after_signup(client_id, oauth_client):
         patch.object(auth_mod.settings, "ENABLE_SIGNUPS", True),
         patch.object(auth_mod.AuthService, "create_session", session),
         patch("app.routers.v1.auth_shared.trigger_user_webhook", trigger),
+        patch("app.routers.v1.auth_shared.log_activity", log_activity or AsyncMock()),
     ):
         await sign_up(
             request=request,
             signup_data=SignUpRequest(
-                email="new@example.com", password="Str0ng!Passw0rd", client_id=client_id
+                email="new@example.com",
+                password="Str0ng!Passw0rd",
+                client_id=client_id,
+                **answers,
             ),
             background_tasks=MagicMock(),
             db=_db(oauth_client),
@@ -91,6 +95,7 @@ async def test_known_app_and_organization():
         "client_id": "jnc_app",
         "app": "Example App",
         "organization_id": str(organization_id),
+        "adult_confirmed": None,
     }
     # The organization travels in the data only: as an argument it would redirect the event.
     assert set(event.kwargs) == {"user_id"}
@@ -102,6 +107,7 @@ async def test_known_app_without_an_organization():
         "client_id": "jnc_app",
         "app": "Example App",
         "organization_id": None,
+        "adult_confirmed": None,
     }
 
 
@@ -118,3 +124,14 @@ async def test_known_app_without_an_organization():
 async def test_says_unknown_when_the_app_cannot_be_identified(client_id, oauth_client):
     event = await _event_after_signup(client_id, oauth_client)
     assert event.args[2]["signup"] == UNKNOWN
+
+
+@pytest.mark.parametrize("answer", [True, False])
+@pytest.mark.parametrize("oauth_client", [None, _client()], ids=["unknown-app", "known-app"])
+async def test_says_what_the_person_answered_about_their_age(answer, oauth_client):
+    log_activity = AsyncMock()
+    event = await _event_after_signup("jnc_app", oauth_client, log_activity, adult_confirmed=answer)
+    assert event.args[2]["signup"]["adult_confirmed"] is answer
+    # Kept in Janua too, for when the event does not arrive.
+    signup_log = log_activity.await_args
+    assert signup_log.args[2:4] == ("signup", {"method": "email", "adult_confirmed": answer})

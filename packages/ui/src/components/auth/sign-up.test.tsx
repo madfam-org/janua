@@ -308,6 +308,37 @@ describe('SignUp', () => {
       expect(mockAfterSignUp).toHaveBeenCalledWith(mockUser)
     })
 
+    it.each([
+      ['ticked', true],
+      ['left blank', false],
+    ])('should create the account and send the age answer when the box is %s', async (_case, ticked) => {
+      const user = userEvent.setup()
+      const signUp = vi.fn().mockResolvedValue({ user: { id: '1' } })
+
+      render(
+        <SignUp
+          januaClient={{ auth: { signUp } }}
+          afterSignUp={mockAfterSignUp}
+          requireEmailVerification={false}
+        />
+      )
+
+      const adultCheckbox = screen.getByRole('checkbox', { name: /18 or older/i })
+      expect(adultCheckbox).not.toBeChecked()
+      expect(adultCheckbox).toHaveAccessibleDescription(/optional/i)
+
+      await user.type(screen.getByLabelText(/first name/i), 'John')
+      await user.type(screen.getByLabelText(/last name/i), 'Doe')
+      await user.type(screen.getByLabelText(/email/i), 'john@example.com')
+      await user.type(screen.getByLabelText('Password'), 'VeryStrongPassword123!')
+      await user.click(screen.getByRole('checkbox', { name: /terms/i }))
+      if (ticked) await user.click(adultCheckbox)
+      await user.click(screen.getByRole('button', { name: /create account/i }))
+
+      await waitFor(() => expect(mockAfterSignUp).toHaveBeenCalled())
+      expect(signUp).toHaveBeenCalledWith(expect.objectContaining({ adult_confirmed: ticked }))
+    })
+
     it('should show email verification state when required', async () => {
       const user = userEvent.setup()
 

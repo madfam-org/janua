@@ -286,13 +286,17 @@ The data of `user.created` carries a `signup` object:
   "signup": {
     "client_id": "jnc_abc123",
     "app": "Example App",
-    "organization_id": "7d9f2c1e-0000-4000-8000-000000000000"
+    "organization_id": "7d9f2c1e-0000-4000-8000-000000000000",
+    "adult_confirmed": true
   }
 }
 ```
 
 The app states its own `client_id` when it calls `POST /api/v1/auth/signup`, so this is a statement, not proof. A
 value is `null` when Janua does not know it. Do not read a `null` organization as "this person came on their own".
+
+`adult_confirmed` is the person's own answer to "I am 18 or older": `true` if they ticked the box, `false` if it was
+shown and left blank, `null` if the form did not ask. The box is optional. Treat only `true` as an adult.
 
 ### Email Verification
 

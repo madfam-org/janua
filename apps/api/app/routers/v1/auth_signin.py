@@ -58,17 +58,25 @@ async def _resolve_signup_client(db: Session, client_id: Optional[str]):
     return oauth_client
 
 
-def _signup_origin(oauth_client) -> dict:
-    """Where a new account came from, for the ``user.created`` event.
+def _signup_origin(oauth_client, adult_confirmed: Optional[bool] = None) -> dict:
+    """What a new account said about itself, for the ``user.created`` event.
 
-    The app names itself, so this is a statement, not proof. Null means that
-    Janua does not know: a receiver must not read a null organization as «this
-    person came on their own».
+    The app names itself and the person states their age, so this is a
+    statement, not proof. Null means that Janua does not know: a receiver must
+    not read a null organization as «this person came on their own», nor
+    anything but ``adult_confirmed: true`` as «this person is an adult».
     """
+    origin = {
+        "client_id": None,
+        "app": None,
+        "organization_id": None,
+        "adult_confirmed": adult_confirmed,
+    }
     if oauth_client is None:
-        return {"client_id": None, "app": None, "organization_id": None}
+        return origin
     organization_id = oauth_client.organization_id
     return {
+        **origin,
         "client_id": oauth_client.client_id,
         "app": oauth_client.name,
         "organization_id": str(organization_id) if organization_id else None,
@@ -98,7 +106,7 @@ async def sign_up(
     signup_client = await _resolve_signup_client(db, signup_data.client_id)
     signup_org_id = signup_client.organization_id if signup_client else None
     # Read before the first commit, which may expire the client's row.
-    signup_origin = _signup_origin(signup_client)
+    signup_origin = _signup_origin(signup_client, signup_data.adult_confirmed)
 
     # Check if email already exists WITHIN the target pool. Scoping to
     # `tenant_id == signup_org_id` (or `IS NULL` for the untenanted pool) mirrors
@@ -176,7 +184,14 @@ async def sign_up(
     )
 
     # Log activity
-    await _auth_shared.log_activity(db, str(user.id), "signup", {"method": "email"}, request)
+    # The answer about age is kept here, with its date: the event may not arrive.
+    await _auth_shared.log_activity(
+        db,
+        str(user.id),
+        "signup",
+        {"method": "email", "adult_confirmed": signup_data.adult_confirmed},
+        request,
+    )
     await _auth_shared.log_audit_event(db, str(user.id), "signup", {"method": "email"}, request)
 
     # Dispatch user.created webhook for CRM integration.
