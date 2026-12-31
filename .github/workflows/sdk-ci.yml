@@ -211,7 +211,7 @@ jobs:
         #   invalid version string 'v1.62.2', golangci-lint v1 is not supported
         #   by golangci-lint-action >= v7
         # Keep this version and the action major in step when either is bumped.
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
           version: v2.12.2
           working-directory: packages/go-sdk
