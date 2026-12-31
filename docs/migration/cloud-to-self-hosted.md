@@ -261,6 +261,7 @@ JWT_PRIVATE_KEY=${JWT_PRIVATE_KEY}
 APP_NAME=Janua
 DOMAIN=auth.yourdomain.com
 FRONTEND_URL=https://auth.yourdomain.com
+ADMIN_URL=https://admin.yourdomain.com  # the recovery pages link back here for the admin app
 ENVIRONMENT=production
 
 # Email (configure your provider)

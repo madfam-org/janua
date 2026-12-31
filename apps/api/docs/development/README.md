@@ -106,6 +106,7 @@ ENVIRONMENT=development
 DEBUG=True
 BASE_URL=http://localhost:8000
 FRONTEND_URL=http://localhost:3000
+ADMIN_URL=http://localhost:3004
 
 # Database
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/janua
