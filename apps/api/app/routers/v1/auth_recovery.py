@@ -12,7 +12,7 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import NamedTuple, Optional
 from urllib.parse import urlencode, urlparse
 
 from fastapi import BackgroundTasks, Depends, Form, HTTPException, Request, Response
@@ -73,18 +73,29 @@ from ...models import PasswordReset, User
 from ...models import Session as UserSession
 
 
-def _own_app(name: Optional[str]) -> Optional[tuple[str, str]]:
-    """The Janua app someone came from, as (its name, its sign-in page).
+class _OwnApp(NamedTuple):
+    key: str
+    label: str
+    base: Optional[str]
+
+    @property
+    def sign_in(self) -> str:
+        return (self.base or "").rstrip("/") + "/login"
+
+
+def _own_app(name: Optional[str]) -> Optional[_OwnApp]:
+    """The Janua app someone came from.
 
     Janua's own apps are not OAuth clients, so they say who they are in `app`.
     Only the name travels; the address comes from settings. An unknown name
-    gives None, so no link to these pages can choose where they lead.
+    gives None, so no link to these pages can choose where they lead. Pages
+    print this entry's own `key`, never the name as it was received.
     """
-    label, base = {
-        "dashboard": ("Janua", settings.FRONTEND_URL),
-        "admin": ("Janua Admin", settings.ADMIN_URL),
-    }.get(name or "", ("", None))
-    return (label, base.rstrip("/") + "/login") if base else None
+    apps = (
+        _OwnApp("dashboard", "Janua", settings.FRONTEND_URL),
+        _OwnApp("admin", "Janua Admin", settings.ADMIN_URL),
+    )
+    return next((app for app in apps if app.key == name and app.base), None)
 
 
 def _reset_app_key(token: str) -> str:
@@ -102,7 +113,7 @@ async def _dispatch_password_reset(
     auth_request_id: Optional[str] = None,
     return_url: Optional[str] = None,
     mail_correlation_id=None,
-    own_app: Optional[str] = None,
+    own_app: Optional[_OwnApp] = None,
 ):
     """Issue a user-requested reset; verified MAP mail has a durable exact receipt.
 
@@ -220,10 +231,10 @@ async def _dispatch_password_reset(
             ),
             ex=3600,
         )
-    elif _own_app(own_app):
+    elif own_app:
         # Best effort: without it the last page says the way back in words.
         redis = await _auth_shared.get_redis()
-        await redis.set(_reset_app_key(reset_token), own_app, ex=3600)
+        await redis.set(_reset_app_key(reset_token), own_app.key, ex=3600)
 
     extra = (
         {"mail_audit_id": str(mail_audit_id), "branding_redirect_url": map_destination}
@@ -420,9 +431,11 @@ async def forgot_password_page(
     locale = page_locale(ui_locales)
     c = hosted_copy(locale)
     own_app = None if client_id or auth_request_id else _own_app(app)
-    app_field = f'<input type="hidden" name="app" value="{app}">' if own_app else ""
+    app_field = f'<input type="hidden" name="app" value="{own_app.key}">' if own_app else ""
     way_back = (
-        f'<p class="way-back"><a href="{own_app[1]}">{c["recovery_back"]}</a></p>' if own_app else ""
+        f'<p class="way-back"><a href="{own_app.sign_in}">{c["recovery_back"]}</a></p>'
+        if own_app
+        else ""
     )
     body = f"""
         <div class="logo"><h1>&#128274; Janua</h1><p>{c["recovery_tagline"]}</p></div>
@@ -468,6 +481,7 @@ async def forgot_password_form(
     locale = page_locale(ui_locales)
     c = hosted_copy(locale)
     correlation = uuid.uuid4()
+    own_app = _own_app(app)
     await _dispatch_password_reset(
         email,
         None,
@@ -478,12 +492,12 @@ async def forgot_password_form(
         auth_request_id=auth_request_id or None,
         return_url=return_url or None,
         mail_correlation_id=correlation,
-        own_app=app,
+        own_app=own_app,
     )
     retry_params = {"ui_locales": locale}
     retry_params.update({k: v for k, v in {
         "client_id": client_id, "auth_request_id": auth_request_id, "return_url": return_url,
-        "app": app if _own_app(app) else None,
+        "app": own_app.key if own_app else None,
     }.items() if v})
     retry_url = "/api/v1/auth/forgot-password?" + urlencode(retry_params)
     body = f"""
@@ -582,8 +596,8 @@ async def reset_password_done_page(ref: Optional[str] = None, ui_locales: Option
     own_app = _own_app(page.get("app")) if page else None
     if own_app:
         done = c["reset_done_app"]
-        label = c["reset_done_app_button"].format(app=own_app[0])
-        way_back = f'\n        <a class="button" href="{own_app[1]}">{label}</a>'
+        label = c["reset_done_app_button"].format(app=own_app.label)
+        way_back = f'\n        <a class="button" href="{own_app.sign_in}">{label}</a>'
     body = f"""
         <div class="logo"><h1>&#128274; Janua</h1><p>{c["reset_done_tagline"]}</p></div>
         <div class="alert-ok">{done}</div>{way_back}
