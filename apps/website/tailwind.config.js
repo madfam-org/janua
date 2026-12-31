@@ -1,5 +1,8 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
+  // `dark:` follows the class next-themes puts on <html>, like the `.dark`
+  // variables in styles/globals.css. Without it, `dark:` follows the computer.
+  darkMode: 'class',
   content: [
     './pages/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',

@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { Moon, Sun, Monitor } from 'lucide-react'
-import { useTheme } from 'next-themes'
+import { ThemeProvider as NextThemesProvider, useTheme } from 'next-themes'
 
 interface FloatingThemeToggleProps {
   className?: string
@@ -74,13 +74,14 @@ export function FloatingThemeToggle({ className = '' }: FloatingThemeToggleProps
   )
 }
 
+// Import the provider, never require() it: require loads the CommonJS copy of
+// next-themes, whose context the button's useTheme (ES module copy) cannot read.
 export function ThemeProvider({
   children,
   ...props
-}: React.ComponentProps<typeof import('next-themes').ThemeProvider>) {
-  const { ThemeProvider: NextThemeProvider } = require('next-themes')
+}: React.ComponentProps<typeof NextThemesProvider>) {
   return (
-    <NextThemeProvider
+    <NextThemesProvider
       attribute="class"
       defaultTheme="system"
       enableSystem
@@ -88,6 +89,6 @@ export function ThemeProvider({
       {...props}
     >
       {children}
-    </NextThemeProvider>
+    </NextThemesProvider>
   )
 }
