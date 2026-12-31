@@ -12,8 +12,8 @@ replaced). This page is the index: read it to answer "what code is in
 production?" without walking the chain record by record.
 
 **Current production pin** for `janua-api` in the production overlay
-is `ghcr.io/madfam-org/janua-release@sha256:9c084f57aa3b2c98acb0b3e1cf9bad4c88830f77719d4e54a8e3c24583c1133d`
-([private release 14](janua-api-private-14/README.md), based on private release 13).
+is `ghcr.io/madfam-org/janua-release@sha256:f483f28ad39cf4f59e68332910b3a81a1313a6a87f93480869b42e899bde1d8c`
+([private release 15](janua-api-private-15/README.md), based on private release 14).
 Private release 11 was built and never pinned; release 13 is its six files, built again on release 12.
 Rebuild any successor on the current pin.
 
@@ -62,6 +62,7 @@ files are taken from (the workflow's `*_SOURCE`); "Files" are paths under
 | 19k | [Private release 12](janua-api-private-12/README.md) | API maintenance | Private | `services/webhooks.py`, `routers/v1/webhooks.py` | `sha256:725cea00…` | Private release pin |
 | 19l | [Private release 13](janua-api-private-13/README.md) | What the dashboard's passkey, roles, people and billing screens ask of the API | #955, #956, #957, #960 | `routers/v1/roles.py`, `routers/v1/passkeys.py`, `routers/v1/checkout_dhanam.py`, `routers/v1/organizations/schemas.py`; `routers/v1/admin.py` and `routers/v1/organizations/core.py` are production's copies with the new change only | `sha256:36ffc392…` | Private release pin |
 | 19m | [Private release 14](janua-api-private-14/README.md) | `user.created` says which app and organization a new account came through and whether the person said they are 18 or older | #967, #969 | `routers/v1/auth_signin.py`, `routers/v1/auth_schemas.py`; `routers/v1/auth.py` is production's copy with the renamed import only | `sha256:9c084f57…` | Private release pin |
+| 19n | [Private release 15](janua-api-private-15/README.md) | The audit log clean-up route is removed; a purge of sessions that ended long ago, off by default | #972, #974 | `routers/v1/audit_logs.py`, `services/session_purge.py`, `services/token_revocation.py` | `sha256:f483f28a…` | Private release pin |
 | 20 | [`janua-api-brand-scopes`](janua-api-brand-scopes/README.md) | #908 (owner approval LG-13, 2026-12-12) | `070ea486` | `core/reserved_oauth_boundaries.py` | superseded; shipped in private release 02 (row 19b) | — |
 
 Row 19 (owner approval 2026-12-10) was built and pinned on 2026-12-11: production
@@ -82,9 +83,9 @@ for `routers/v1/organization_members.py`; row 14's whole-tree lay, then row 19f,
 `services/auth_service.py`, `auth/authentication_assurance.py` and
 `routers/v1/oauth_provider_resource_tokens.py`; row 16, then row 19g, for
 `routers/v1/oauth_provider_grants.py`; row 14's whole-tree lay, then row 19h, for
-`services/token_revocation.py`, `services/auth_account_methods.py`,
+`services/token_revocation.py` (which row 19n replaces again), `services/auth_account_methods.py`,
 `routers/v1/sessions.py`, `routers/v1/devices.py` and `routers/v1/admin.py` (which row 19l
-replaces again); row 14's whole-tree lay, then row 19l, for the other five files of that row;
+replaces again); row 14's whole-tree lay, then row 19n, for `routers/v1/audit_logs.py`; row 14's whole-tree lay, then row 19l, for the other five files of that row;
 row 14's whole-tree lay, then row 19m, for `routers/v1/auth.py`, `routers/v1/auth_signin.py`
 and `routers/v1/auth_schemas.py`; row 8, then row 19k, for `services/webhooks.py` and `routers/v1/webhooks.py`; row 14's
 whole-tree lay, then row 19i, for `routers/v1/guest.py` and
