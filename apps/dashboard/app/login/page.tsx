@@ -16,6 +16,8 @@ import { SignIn } from '@janua/ui'
 import { Shield, Loader2, AlertCircle } from 'lucide-react'
 import { januaClient } from '@/lib/janua-client'
 
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.janua.dev'
+
 // Storage keys - must match auth.tsx
 
 /**
@@ -97,6 +99,11 @@ function LoginForm() {
         redirectUrl={redirectTo}
         socialProviders={{ google: true, github: true, microsoft: true, apple: true }}
         showRememberMe={false}
+        // The form's default paths (/forgot-password, /terms, /privacy) are not
+        // pages of this app: the middleware sends them back to /login.
+        forgotPasswordUrl={`${API_BASE_URL}/api/v1/auth/forgot-password`}
+        termsUrl="https://janua.dev/legal/terms"
+        privacyUrl="https://janua.dev/legal/privacy"
         // Renders the "Sign in with Passkey" button (WebAuthn login) and, on an
         // MFA-enabled account, the built-in two-factor code step. Both are driven
         // by januaClient (signInWithPasskey / verifyMfaChallenge) and persist
