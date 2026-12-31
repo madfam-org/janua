@@ -1,6 +1,9 @@
 """
 Audit logs API endpoints for compliance and security monitoring.
 Updated to match existing production database schema.
+
+Reads and exports only: no request here deletes an audit line. Retention is a
+separate job.
 """
 
 from datetime import datetime, timedelta
@@ -8,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, delete, desc, func, select
+from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -145,7 +148,7 @@ async def list_audit_logs(
 
     # OPTIMIZED: Bulk fetch user emails to avoid N+1 queries
     # Collect unique user IDs
-    user_ids = list(set(str(log.user_id) for log in logs if log.user_id))
+    user_ids = list({str(log.user_id) for log in logs if log.user_id})
     user_email_map = {}
 
     if user_ids:
@@ -256,8 +259,8 @@ async def get_audit_stats(
         events_by_hour.append({"hour": hour.isoformat(), "count": hour_counts[hour]})
 
     # Unique users and IPs
-    unique_users = len(set(str(log.user_id) for log in logs if log.user_id))
-    unique_ips = len(set(str(log.ip_address) for log in logs if log.ip_address))
+    unique_users = len({str(log.user_id) for log in logs if log.user_id})
+    unique_ips = len({str(log.ip_address) for log in logs if log.ip_address})
 
     return AuditLogStatsResponse(
         total_events=total_events,
@@ -350,7 +353,7 @@ async def export_audit_logs(
     logs = result.scalars().all()
 
     # OPTIMIZED: Bulk fetch user emails to avoid N+1 queries
-    user_ids = list(set(str(log.user_id) for log in logs if log.user_id))
+    user_ids = list({str(log.user_id) for log in logs if log.user_id})
     user_email_map = {}
 
     if user_ids:
@@ -451,49 +454,6 @@ async def export_audit_logs(
         media_type=content_type,
         headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
-
-
-@router.delete("/cleanup")
-async def cleanup_old_audit_logs(
-    days: int = Query(90, ge=30, le=365, description="Delete logs older than this many days"),
-    current_user=Depends(require_admin),
-    db: Session = Depends(get_db),
-):
-    """
-    Delete old audit logs for compliance (admin only).
-    """
-    cutoff_date = datetime.utcnow() - timedelta(days=days)
-
-    # Count logs to be deleted - use created_at
-    count_result = await db.execute(
-        select(func.count()).select_from(AuditLog).where(AuditLog.created_at < cutoff_date)
-    )
-    count = count_result.scalar()
-
-    # Delete logs
-    await db.execute(delete(AuditLog).where(AuditLog.created_at < cutoff_date))
-
-    await db.commit()
-
-    # Log cleanup action
-    audit_logger = AuditLogger(db)
-    await audit_logger.log(
-        event_type=AuditAction.AUDIT_CLEANUP,
-        tenant_id=str(current_user.tenant_id) if hasattr(current_user, "tenant_id") else "",
-        identity_id=str(current_user.id),
-        resource_type="audit_logs",
-        details={
-            "deleted_count": count,
-            "cutoff_date": cutoff_date.isoformat(),
-            "retention_days": days,
-        },
-    )
-
-    return {
-        "message": f"Deleted {count} audit log entries older than {days} days",
-        "deleted_count": count,
-        "cutoff_date": cutoff_date.isoformat(),
-    }
 
 
 @router.get("/actions/list")
