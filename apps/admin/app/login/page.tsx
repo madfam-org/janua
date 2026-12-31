@@ -7,6 +7,8 @@ import { SignIn } from '@janua/ui'
 import { useAuth } from '@/lib/auth'
 import { januaClient } from '@/lib/janua-client'
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.janua.dev'
+
 export default function LoginPage() {
   const router = useRouter()
   const { isAuthenticated, isLoading: authLoading, checkSession } = useAuth()
@@ -105,6 +107,9 @@ export default function LoginPage() {
           showRememberMe={false}
           headerText="Sign in"
           headerDescription="Platform operator access only"
+          // The form's default, /forgot-password, is not a page of this app: the
+          // middleware sends it back to /login.
+          forgotPasswordUrl={`${API_URL}/api/v1/auth/forgot-password`}
           termsUrl="https://madfam.io/terms"
           privacyUrl="https://madfam.io/privacy"
         />
