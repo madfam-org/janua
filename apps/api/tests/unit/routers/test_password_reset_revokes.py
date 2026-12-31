@@ -315,3 +315,49 @@ class TestResetFormReplay:
         )
         assert page.status_code == 200
         assert '<html lang="es-MX">' in page.text
+
+
+class TestTheWayBackAfterAReset:
+    """Janua's own apps name themselves on the link to recovery, and the page
+    shown once the password is saved leads back to them (2026-12-31)."""
+
+    FORGOT = "/api/v1/auth/forgot-password-form"
+    WORDS = "sign in again from the application you came from"
+
+    async def _done_page(self, env, **form):
+        mailer = AsyncMock()
+        with (
+            patch("app.routers.v1.auth_shared.send_password_reset_email_task", mailer),
+            patch("app.routers.v1.auth_recovery.settings.EMAIL_ENABLED", True),
+        ):
+            sent = await env.http.post(self.FORGOT, data={"email": env.user.email, **form})
+        assert sent.status_code == 200, sent.text
+        token = mailer.await_args.args[1]
+        saved = await env.http.post(
+            "/api/v1/auth/reset-password-form",
+            data={"token": token, "new_password": NEW_PASSWORD, "confirm_password": NEW_PASSWORD},
+        )
+        assert saved.status_code == 303, saved.text
+        done = await env.http.get(saved.headers["location"])
+        assert done.status_code == 200
+        return sent.text, done.text
+
+    @pytest.mark.parametrize(
+        ("app", "sign_in", "label"),
+        [
+            ("dashboard", "https://app.janua.dev/login", "Sign in to Janua"),
+            ("admin", "https://admin.janua.dev/login", "Sign in to Janua Admin"),
+        ],
+    )
+    async def test_it_leads_back_to_the_app(self, env, app, sign_in, label):
+        sent, done = await self._done_page(env, app=app)
+        assert f"app={app}" in sent  # «try again» keeps the way back
+        assert f'<a class="button" href="{sign_in}">{label}</a>' in done
+        assert self.WORDS not in done
+
+    @pytest.mark.parametrize("form", [{}, {"app": "https://evil.example"}])
+    async def test_without_a_known_app_it_stays_in_words(self, env, form):
+        sent, done = await self._done_page(env, **form)
+        assert "evil.example" not in sent + done
+        assert 'class="button"' not in done
+        assert self.WORDS in done

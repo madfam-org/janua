@@ -135,6 +135,7 @@ HOSTED_COPY: Dict[str, Dict[str, str]] = {
             "The link works once and expires in 1 hour."
         ),
         "recovery_button": "Send reset link",
+        "recovery_back": "Back to sign in",
         "recovery_sent": (
             "If an account exists for <strong>{email}</strong>, a reset link is on its way. "
             "It works once and expires in 1 hour."
@@ -189,6 +190,10 @@ HOSTED_COPY: Dict[str, Dict[str, str]] = {
             "Your password has been updated. Close this tab and sign in again from "
             "the application you came from."
         ),
+        # The same page for someone who came from one of Janua's own apps: the
+        # button under this line is the way back. {app} is the app's name.
+        "reset_done_app": "Your password has been updated. Sign in again with the new one.",
+        "reset_done_app_button": "Sign in to {app}",
         "reset_expired": (
             "This reset link is invalid or has expired (links work once and last 1 hour)."
         ),
@@ -250,6 +255,7 @@ HOSTED_COPY: Dict[str, Dict[str, str]] = {
             "Funciona una sola vez y vence en 1 hora."
         ),
         "recovery_button": "Enviar enlace",
+        "recovery_back": "Volver a iniciar sesión",
         "recovery_sent": (
             "Si existe una cuenta con <strong>{email}</strong>, ya va en camino un enlace "
             "para cambiar la contraseña. Funciona una sola vez y vence en 1 hora."
@@ -293,12 +299,14 @@ HOSTED_COPY: Dict[str, Dict[str, str]] = {
         ),
         "reset_mismatch": "Las dos contraseñas no coinciden.",
         "reset_done_tagline": "Contraseña actualizada",
-        # No client context reaches this page, so it cannot link back: it names
-        # the way back in words instead.
+        # Nothing says which application this person came from, so the page
+        # cannot link back: it names the way back in words instead.
         "reset_done": (
             "Tu contraseña quedó lista. Vuelve a la aplicación de donde venías y "
             "entra con tu correo y tu nueva contraseña."
         ),
+        "reset_done_app": "Tu contraseña quedó lista. Vuelve a entrar con la nueva.",
+        "reset_done_app_button": "Entrar a {app}",
         "reset_expired": (
             "Este enlace para cambiar la contraseña no es válido o ya venció "
             "(cada enlace funciona una sola vez y dura 1 hora)."

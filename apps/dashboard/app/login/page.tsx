@@ -101,7 +101,8 @@ function LoginForm() {
         showRememberMe={false}
         // The form's default paths (/forgot-password, /terms, /privacy) are not
         // pages of this app: the middleware sends them back to /login.
-        forgotPasswordUrl={`${API_BASE_URL}/api/v1/auth/forgot-password`}
+        // `app` lets the recovery pages link back here.
+        forgotPasswordUrl={`${API_BASE_URL}/api/v1/auth/forgot-password?app=dashboard`}
         termsUrl="https://janua.dev/legal/terms"
         privacyUrl="https://janua.dev/legal/privacy"
         // Renders the "Sign in with Passkey" button (WebAuthn login) and, on an

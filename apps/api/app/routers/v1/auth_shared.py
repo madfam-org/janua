@@ -531,6 +531,21 @@ def _recovery_page_html(
             margin-bottom: 20px;
             font-size: 14px;
         }}
+        .way-back {{ text-align: center; margin-top: 20px; font-size: 14px; }}
+        .way-back a {{ color: #4c51bf; }}
+        a.button {{
+            display: block;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            text-align: center;
+            text-decoration: none;
+        }}
+        a.button:hover {{ box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4); }}
+        a:focus-visible {{ outline: 2px solid #4c51bf; outline-offset: 3px; border-radius: 8px; }}
         .footer {{
             text-align: center;
             margin-top: 24px;

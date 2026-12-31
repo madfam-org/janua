@@ -53,6 +53,29 @@ class TestRecoveryPages:
         assert 'action="/api/v1/auth/forgot-password-form"' in resp.text
         assert 'name="email"' in resp.text
 
+    def test_forgot_page_links_back_to_the_janua_app_that_sent_the_person(self):
+        for app, sign_in in (
+            ("dashboard", "https://app.janua.dev/login"),
+            ("admin", "https://admin.janua.dev/login"),
+        ):
+            body = _client().get("/api/v1/auth/forgot-password", params={"app": app}).text
+            assert f'<a href="{sign_in}">Back to sign in</a>' in body
+            assert f'<input type="hidden" name="app" value="{app}">' in body
+
+    def test_forgot_page_never_links_where_the_address_says(self):
+        """Only a known name gives a link; its address is Janua's own setting."""
+        plain = _client().get("/api/v1/auth/forgot-password").text
+        for app in ("https://evil.example", "//evil.example", '"><script>', "Admin", ""):
+            body = _client().get("/api/v1/auth/forgot-password", params={"app": app}).text
+            assert body == plain
+        assert 'class="way-back"' not in plain
+
+    def test_an_oauth_client_keeps_its_own_way_back(self):
+        body = _client().get(
+            "/api/v1/auth/forgot-password", params={"app": "admin", "client_id": "some-client"}
+        ).text
+        assert 'class="way-back"' not in body
+
     def test_reset_page_embeds_token(self):
         resp = _client().get("/api/v1/auth/reset-password", params={"token": "tok-abc123"})
         assert resp.status_code == 200

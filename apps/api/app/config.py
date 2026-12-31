@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # — a localhost default here would break those links in any deployment that
     # forgets to set FRONTEND_URL explicitly.
     FRONTEND_URL: Optional[str] = Field(default="https://app.janua.dev")
+    # Admin app URL, for the way back from the hosted recovery pages.
+    ADMIN_URL: Optional[str] = Field(default="https://admin.janua.dev")
 
     # Database
     DATABASE_URL: str = Field(
