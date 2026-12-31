@@ -109,7 +109,8 @@ export default function LoginPage() {
           headerDescription="Platform operator access only"
           // The form's default, /forgot-password, is not a page of this app: the
           // middleware sends it back to /login.
-          forgotPasswordUrl={`${API_URL}/api/v1/auth/forgot-password`}
+          // `app` lets the recovery pages link back here.
+          forgotPasswordUrl={`${API_URL}/api/v1/auth/forgot-password?app=admin`}
           termsUrl="https://madfam.io/terms"
           privacyUrl="https://madfam.io/privacy"
         />

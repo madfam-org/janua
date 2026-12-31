@@ -34,7 +34,7 @@ function visit(path: string): any {
 // app does not have, which is how «Forgot password?» came to lead nowhere.
 describe('LoginPage links', () => {
   it.each([
-    ['Forgot password?', 'https://api.janua.dev/api/v1/auth/forgot-password'],
+    ['Forgot password?', 'https://api.janua.dev/api/v1/auth/forgot-password?app=dashboard'],
     ['Terms of Service', 'https://janua.dev/legal/terms'],
     ['Privacy Policy', 'https://janua.dev/legal/privacy'],
   ])('%s opens a page that exists', (name, href) => {

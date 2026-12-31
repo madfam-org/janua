@@ -25,7 +25,7 @@ describe('LoginPage links', () => {
 
     expect(await screen.findByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
       'href',
-      'https://api.janua.dev/api/v1/auth/forgot-password'
+      'https://api.janua.dev/api/v1/auth/forgot-password?app=admin'
     )
   })
 
