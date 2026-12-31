@@ -223,6 +223,8 @@ export interface SignUpRequest {
   given_name?: string; // Alias for first_name
   family_name?: string; // Alias for last_name
   username?: string;
+  /** The person's own answer to "I am 18 or older". Omit it if you did not ask. */
+  adult_confirmed?: boolean;
 }
 
 export interface SignInRequest {

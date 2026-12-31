@@ -83,6 +83,7 @@ export function SignUp({
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [agreedToTerms, setAgreedToTerms] = React.useState(false)
+  const [isAdult, setIsAdult] = React.useState(false)
   const [isLoading, setIsLoading] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [emailSent, setEmailSent] = React.useState(false)
@@ -119,6 +120,7 @@ export function SignUp({
           password,
           first_name: firstName,
           last_name: lastName,
+          adult_confirmed: isAdult,
         })
 
         if (requireEmailVerification) {
@@ -139,6 +141,7 @@ export function SignUp({
             password,
             first_name: firstName,
             last_name: lastName,
+            adult_confirmed: isAdult,
           }),
         })
 
@@ -355,6 +358,26 @@ export function SignUp({
               Privacy Policy
             </a>
           </Label>
+        </div>
+
+        {/* Age: an optional statement, never a condition for the account */}
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="signup-adult"
+            checked={isAdult}
+            onCheckedChange={(checked) => setIsAdult(checked === true)}
+            disabled={isLoading}
+            aria-describedby="signup-adult-note"
+            className="mt-0.5"
+          />
+          <div className="grid gap-1">
+            <Label htmlFor="signup-adult" className="text-sm font-normal cursor-pointer">
+              I am 18 or older
+            </Label>
+            <p id="signup-adult-note" className="text-xs text-muted-foreground">
+              Optional. You can create an account without ticking this.
+            </p>
+          </div>
         </div>
 
         {/* Submit Button */}

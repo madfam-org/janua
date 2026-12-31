@@ -40,6 +40,10 @@ class SignUpRequest(BaseModel):
     # untenanted signup, exactly as before. Deliberately a soft hint, never a
     # 422: a bad client_id must not block a signup (same stance as `locale`).
     client_id: Optional[str] = Field(None, max_length=255)
+    # The person's own answer to «I am 18 or older». True: ticked. False: shown
+    # and left blank. None: the form did not ask. Never required, so that
+    # someone under 18 can still open an account.
+    adult_confirmed: Optional[bool] = None
 
     @field_validator("username")
     @classmethod
