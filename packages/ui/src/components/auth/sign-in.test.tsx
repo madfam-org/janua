@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@/test/test-utils'
+import { fireEvent, render, screen, waitFor } from '@/test/test-utils'
 import userEvent from '@testing-library/user-event'
 import { SignIn } from './sign-in'
 
@@ -381,6 +381,86 @@ describe('SignIn', () => {
         expect(mockClient.auth.verifyMfaChallenge).toHaveBeenCalledWith('mfa-token-abc', '123456')
         expect(afterSignIn).toHaveBeenCalled()
       })
+    })
+  })
+
+  describe.each(['SDK', 'fetch'])('Two-factor recovery via %s', (transport) => {
+    function submitCredentials() {
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'sample@example.invalid' } })
+      fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'placeholder' } })
+      fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }))
+    }
+
+    function renderForm() {
+      const auth = { signIn: vi.fn(), verifyMfaChallenge: vi.fn() }
+      const fetchMock = vi.mocked(global.fetch)
+      render(
+        <SignIn
+          januaClient={transport === 'SDK' ? { auth } : undefined}
+          afterSignIn={mockAfterSignIn}
+          onError={mockOnError}
+          socialProviders={{}}
+        />
+      )
+      return { auth, fetchMock }
+    }
+
+    it('keeps required enrollment separate from sign-in and hides the service detail', async () => {
+      const { auth, fetchMock } = renderForm()
+      const detail = 'internal enrollment detail'
+      auth.signIn.mockRejectedValue({ statusCode: 428, message: detail })
+      fetchMock.mockResolvedValue(Response.json({ detail }, { status: 428 }))
+      submitCredentials()
+
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(/complete setup/i)
+      expect(alert).not.toHaveTextContent(detail)
+      expect(mockOnError.mock.calls[0][0].message).not.toContain(detail)
+      expect(screen.getByLabelText('Email')).toBeEnabled()
+      expect(screen.queryByLabelText(/verification code/i)).toBeNull()
+      expect(mockAfterSignIn).not.toHaveBeenCalled()
+    })
+
+    it('announces an incomplete challenge without treating it as sign-in', async () => {
+      const { auth, fetchMock } = renderForm()
+      const incomplete = { mfa_required: true }
+      auth.signIn.mockResolvedValue(incomplete)
+      fetchMock.mockResolvedValue(Response.json(incomplete))
+      submitCredentials()
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/sign in again/i)
+      expect(mockOnError).toHaveBeenCalledTimes(1)
+      expect(mockAfterSignIn).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['Invalid MFA code', /unused backup code/i],
+      ['MFA challenge expired', /back to sign in/i],
+      ['Too many failed attempts', /wait before signing in/i],
+    ] as const)('offers the right recovery for %s', async (detail, guidance) => {
+      const { auth, fetchMock } = renderForm()
+      const challenge = { mfa_required: true, mfa_token: 'placeholder' }
+      auth.signIn.mockResolvedValue(challenge)
+      auth.verifyMfaChallenge.mockRejectedValue({ statusCode: 401, message: detail })
+      fetchMock
+        .mockResolvedValueOnce(Response.json(challenge))
+        .mockResolvedValueOnce(Response.json({ detail }, { status: 401 }))
+      submitCredentials()
+
+      const input = await screen.findByLabelText(/verification code/i)
+      expect(input).toHaveFocus()
+      fireEvent.change(input, { target: { value: 'placeholder' } })
+      fireEvent.click(screen.getByRole('button', { name: /^verify$/i }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(guidance)
+      expect(alert).not.toHaveTextContent(/password|invalid credentials/i)
+      expect(mockOnError.mock.calls[0][0].message).toMatch(guidance)
+      expect(mockAfterSignIn).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: /back to sign in/i }))
+      expect(screen.getByLabelText('Password')).toHaveValue('')
+      expect(screen.getByLabelText('Email')).toBeEnabled()
+      expect(screen.queryByRole('alert')).toBeNull()
     })
   })
 

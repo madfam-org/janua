@@ -14,6 +14,7 @@ import {
   useJanua,
 } from '@janua/nextjs/app/client'
 import { USER_KEY } from './auth-keys'
+import { getAuthToken } from './auth-storage'
 import { januaClient } from './janua-client'
 import type { User } from '@janua/typescript-sdk'
 
@@ -56,6 +57,7 @@ interface AuthContextType {
   user: User | null
   isAuthenticated: boolean
   isLoading: boolean
+  initialSession: 'checking' | 'restored' | 'signed-out' | 'unavailable'
   error: string | null
   /**
    * Sign in with email + password. Resolves to `{ mfaRequired: true, mfaToken }`
@@ -86,20 +88,33 @@ const DashboardAuthContext = createContext<AuthContextType | undefined>(undefine
  * to cookies + provides the dashboard-specific context.
  */
 function DashboardAuthBridge({ children }: { children: ReactNode }) {
-  const { client, user, isLoading, isAuthenticated, signOut } = useJanua()
+  const { client, user, isLoading, isAuthenticated, signOut, status } = useJanua()
+  const [initialSession, setInitialSession] = useState<AuthContextType['initialSession']>('checking')
   const [error, setError] = useState<string | null>(null)
 
   // Sync token to cookie whenever auth state changes
   useEffect(() => {
+    let active = true
+    // Let an explicit launch wait for the first remote check AND the cookie
+    // write. Later SDK retries must never displace an open sign-in form.
+    function finish(result: AuthContextType['initialSession']) {
+      if (active && !isLoading) {
+        setInitialSession(previous => previous === 'checking' ? result : previous)
+      }
+    }
     async function syncCookie() {
       if (isAuthenticated) {
         const token = await client.getAccessToken()
+        if (!active) return
         syncTokenCookie(token)
+        finish(token && getAuthToken() === token ? 'restored' : 'unavailable')
       } else if (!isLoading) {
         syncTokenCookie(null)
+        finish('signed-out')
       }
     }
-    syncCookie()
+    void syncCookie().catch(() => finish('unavailable'))
+    return () => { active = false }
   }, [client, isAuthenticated, isLoading])
 
   const login = useCallback(async (email: string, password: string): Promise<LoginResult> => {
@@ -173,6 +188,10 @@ function DashboardAuthBridge({ children }: { children: ReactNode }) {
         user: user as User | null,
         isAuthenticated,
         isLoading,
+        initialSession: status === 'error' || status === 'circuit-broken' ||
+          (initialSession === 'restored' && status !== 'authenticated')
+          ? 'unavailable'
+          : initialSession,
         error,
         login,
         verifyMfa,

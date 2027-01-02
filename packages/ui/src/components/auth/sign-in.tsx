@@ -143,6 +143,56 @@ export function SignIn({
   const [mfaToken, setMfaToken] = React.useState<string | null>(null)
   const [mfaCode, setMfaCode] = React.useState('')
 
+  const showError = (message: string, display = message) => {
+    setError(display)
+    onError?.(new Error(message))
+  }
+
+  // Both the SDK and the direct form can report 401 for the second factor.
+  // Password advice belongs only to the initial credential step.
+  const reportFailure = (cause: unknown, step: 'credentials' | 'verification', status?: number) => {
+    const failure = cause as {
+      statusCode?: number
+      status?: number
+      response?: { status?: number }
+      message?: unknown
+      detail?: unknown
+    } | null
+    const httpStatus = status ?? failure?.response?.status ?? failure?.status ?? failure?.statusCode
+    if (httpStatus === 428) {
+      showError(
+        'Two-factor authentication is required. Complete setup on your organization’s sign-in page, then return here. Ask your administrator if you need help.'
+      )
+      return
+    }
+
+    if (step === 'verification' && (httpStatus === 401 || httpStatus === 400 || httpStatus === 422)) {
+      const reason = failure?.detail ?? failure?.message
+      if (typeof reason === 'string' && /expired|already used|invalid mfa challenge/i.test(reason)) {
+        showError('This sign-in request is no longer valid. Choose Back to sign in to start again.')
+      } else if (typeof reason === 'string' && /too many failed attempts/i.test(reason)) {
+        showError('Too many attempts. Wait before signing in again.')
+      } else {
+        showError('We couldn’t verify that code. Try a current authenticator code or an unused backup code.')
+      }
+      return
+    }
+
+    const parsed = parseApiError(cause, { status: httpStatus })
+    showError(parsed.message, formatErrorMessage(parsed, true))
+  }
+
+  const presentChallenge = (challenge: { mfa_token?: unknown }) => {
+    if (onMFARequired) {
+      onMFARequired(challenge)
+    } else if (typeof challenge.mfa_token === 'string' && challenge.mfa_token.trim()) {
+      setMfaToken(challenge.mfa_token)
+      setMfaCode('')
+    } else {
+      showError('We couldn’t start two-factor authentication. Please sign in again.')
+    }
+  }
+
   // Finalize a successful sign-in (credentials, MFA, or fetch fallback) by
   // awaiting the consumer's afterSignIn bridge, then navigating. AWAIT matters:
   // consumers use afterSignIn to mirror the SDK's freshly persisted tokens into
@@ -174,19 +224,8 @@ export function SignIn({
           remember,
         })
 
-        // MFA challenge. The API/SDK use snake_case `mfa_required` + `mfa_token`
-        // (SignInResponse; apps/api/app/routers/v1/auth.py:451-452). A prior
-        // version checked camelCase `mfaRequired`, which never matched, so the
-        // MFA step never rendered. If the consumer supplied onMFARequired, defer
-        // to it; otherwise render the built-in code-entry step below.
         if (response.mfa_required) {
-          if (onMFARequired) {
-            onMFARequired(response)
-          } else {
-            setMfaToken(response.mfa_token ?? null)
-            setMfaCode('')
-          }
-          setIsLoading(false)
+          presentChallenge(response)
           return
         }
 
@@ -205,32 +244,19 @@ export function SignIn({
         const data = await response.json().catch(() => ({}))
 
         if (response.ok && data.mfa_required) {
-          if (onMFARequired) {
-            onMFARequired(data)
-          } else {
-            setMfaToken(data.mfa_token ?? null)
-            setMfaCode('')
-          }
-          setIsLoading(false)
+          presentChallenge(data)
           return
         }
 
         if (!response.ok) {
-          const actionableError = parseApiError(data, { status: response.status })
-          setError(formatErrorMessage(actionableError, true))
-          onError?.(new Error(actionableError.message))
-          setIsLoading(false)
+          reportFailure(data, 'credentials', response.status)
           return
         }
 
         await completeSignIn(data.user)
       }
     } catch (err) {
-      const actionableError = parseApiError(err, {
-        message: err instanceof Error ? err.message : undefined,
-      })
-      setError(formatErrorMessage(actionableError, true))
-      onError?.(new Error(actionableError.message))
+      reportFailure(err, 'credentials')
     } finally {
       setIsLoading(false)
     }
@@ -260,21 +286,14 @@ export function SignIn({
 
         const data = await response.json().catch(() => ({}))
         if (!response.ok) {
-          const actionableError = parseApiError(data, { status: response.status })
-          setError(formatErrorMessage(actionableError, true))
-          onError?.(new Error(actionableError.message))
-          setIsLoading(false)
+          reportFailure(data, 'verification', response.status)
           return
         }
         setMfaToken(null)
         await completeSignIn(data.user)
       }
     } catch (err) {
-      const actionableError = parseApiError(err, {
-        message: err instanceof Error ? err.message : undefined,
-      })
-      setError(formatErrorMessage(actionableError, true))
-      onError?.(new Error(actionableError.message))
+      reportFailure(err, 'verification')
     } finally {
       setIsLoading(false)
     }
@@ -438,6 +457,7 @@ export function SignIn({
         <form onSubmit={handleMfaSubmit} className="space-y-4">
           {error && (
             <div
+              role="alert"
               className="bg-destructive/15 text-destructive text-sm p-3 rounded-md"
               style={{ animation: 'janua-slide-up 200ms ease, janua-shake 400ms ease' }}
             >
@@ -449,6 +469,7 @@ export function SignIn({
             <Label htmlFor="signin-mfa-code">Verification code</Label>
             <Input
               id="signin-mfa-code"
+              className="h-11"
               // inputMode numeric for TOTP, but allow letters/dash for backup codes.
               inputMode="text"
               autoComplete="one-time-code"
@@ -461,7 +482,7 @@ export function SignIn({
             />
           </div>
 
-          <Button type="submit" className="w-full" disabled={isLoading || !mfaCode.trim()}>
+          <Button type="submit" className="h-11 w-full" disabled={isLoading || !mfaCode.trim()}>
             {isLoading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -475,7 +496,7 @@ export function SignIn({
           <Button
             type="button"
             variant="ghost"
-            className="w-full"
+            className="h-11 w-full"
             disabled={isLoading}
             onClick={handleMfaCancel}
           >
@@ -515,6 +536,7 @@ export function SignIn({
         {/* Error Message */}
         {error && (
           <div
+            role="alert"
             className="bg-destructive/15 text-destructive text-sm p-3 rounded-md"
             style={{ animation: 'janua-slide-up 200ms ease, janua-shake 400ms ease' }}
           >

@@ -7,13 +7,14 @@ import {
   USER_KEY,
   setAuthCookie,
   clearAuthCookie,
+  getAuthToken,
 } from '@/lib/auth-storage'
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@janua/ui'
 import { SignIn } from '@janua/ui'
-import { Shield, Loader2, AlertCircle } from 'lucide-react'
+import { Shield, AlertCircle } from 'lucide-react'
+import { useAuth } from '@/lib/auth'
 import { januaClient } from '@/lib/janua-client'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.janua.dev'
@@ -43,8 +44,8 @@ function isSafeRedirectPath(path: string): boolean {
   return true
 }
 
-function LoginForm() {
-  const [sessionMessage, setSessionMessage] = useState('')
+function LoginForm({ message = '' }: { message?: string }) {
+  const [sessionMessage, setSessionMessage] = useState(message)
 
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -62,7 +63,7 @@ function LoginForm() {
     }
   }, [reason])
 
-  const handleAfterSignIn = (user: any) => {
+  const handleAfterSignIn = (user: unknown) => {
     // Sync cookie for middleware compatibility
     const token = localStorage.getItem(ACCESS_TOKEN_KEY)
     if (token) {
@@ -87,9 +88,9 @@ function LoginForm() {
       </div>
 
       {sessionMessage && (
-        <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 p-3">
-          <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
-          <p className="text-sm text-amber-700 dark:text-amber-300">{sessionMessage}</p>
+        <div className="mb-4 flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 p-3 text-foreground">
+          <AlertCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <p role="status" className="text-sm">{sessionMessage}</p>
         </div>
       )}
 
@@ -123,32 +124,101 @@ function LoginForm() {
   )
 }
 
-function LoginFormFallback() {
-  return (
-    <Card className="w-full max-w-md">
-      <CardHeader className="text-center">
-        <div className="mb-4 flex justify-center">
-          <Shield className="text-primary size-12" />
-        </div>
-        <CardTitle className="text-2xl">Sign in to Janua</CardTitle>
-        <CardDescription>
-          Loading...
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        <div className="flex justify-center py-8">
-          <Loader2 className="text-primary size-8 animate-spin" />
-        </div>
-      </CardContent>
-    </Card>
-  )
+// Limit only the automatic handoff. The SDK owns its requests and retries.
+const SHOW_PROGRESS_MS = 800
+const RESUME_LIMIT_MS = 8_000
+
+function isResumeLaunch() {
+  const { pathname, search, hash } = window.location
+  return pathname === '/' && search === '?sso=1' && !hash && window.top === window
+}
+
+// The public page can be served internally at the exact root launch URL.
+// Resume only the dashboard's own verified session, never pick a provider.
+function ResumeSession() {
+  const { initialSession, isAuthenticated, user } = useAuth()
+  const router = useRouter()
+  const settled = useRef(false)
+  const checkingToken = useRef<string | null>(null)
+  const startedAt = useRef<number | null>(null)
+  const [slow, setSlow] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (settled.current) return
+
+    function showForm(status: string) {
+      settled.current = true
+      checkingToken.current = null
+      // A reload should open the form too. Keep it usable if the browser
+      // refuses a history update, and never rewrite a different navigation.
+      if (isResumeLaunch()) {
+        try {
+          window.history.replaceState(window.history.state, '', '/login')
+        } catch {
+          // The current visit has already stopped automatic continuation.
+        }
+      }
+      setMessage(status)
+    }
+    if (!isResumeLaunch()) return showForm('')
+
+    const unavailable = 'We couldn’t restore your session. Please sign in to continue.'
+    const timedOut = 'The session check took too long. Please sign in to continue.'
+    // One budget spans provider updates and the cookie bridge. A suspended
+    // tab may receive a result before its overdue timer gets to run.
+    const now = Date.now()
+    startedAt.current ??= now
+    const elapsed = Math.max(0, now - startedAt.current)
+    if (elapsed >= RESUME_LIMIT_MS) return showForm(timedOut)
+    let status = ''
+    try {
+      const token = localStorage.getItem(ACCESS_TOKEN_KEY)
+      if (initialSession === 'checking' && (token || localStorage.getItem(REFRESH_TOKEN_KEY))) {
+        checkingToken.current ??= token
+        const progress = window.setTimeout(() => setSlow(true), Math.max(0, SHOW_PROGRESS_MS - elapsed))
+        const deadline = window.setTimeout(() => showForm(timedOut), RESUME_LIMIT_MS - elapsed)
+        return () => {
+          window.clearTimeout(progress)
+          window.clearTimeout(deadline)
+        }
+      }
+      const unchanged = !checkingToken.current || checkingToken.current === token
+      if (initialSession === 'restored' && isAuthenticated && user?.id &&
+          unchanged && token && getAuthToken() === token) {
+        // The root must pass middleware again. Replace the launch in history
+        // and use only the profile returned by the dashboard's remote check.
+        localStorage.setItem(USER_KEY, JSON.stringify(user))
+        settled.current = true
+        checkingToken.current = null
+        router.replace('/')
+        return
+      }
+      if (initialSession === 'unavailable' || initialSession === 'restored') status = unavailable
+    } catch {
+      status = unavailable
+    }
+    showForm(status)
+  }, [initialSession, isAuthenticated, router, user])
+
+  return message === null ? (
+    <p role="status" className="text-center text-sm text-muted-foreground">
+      {slow && 'Checking your session…'}
+    </p>
+  ) : <LoginForm message={message} />
+}
+
+function LoginEntry() {
+  const params = useSearchParams()
+  const [resume] = useState(() => params.toString() === 'sso=1')
+  return resume ? <ResumeSession /> : <LoginForm />
 }
 
 export default function LoginPage() {
   return (
     <div className="bg-background flex min-h-screen items-center justify-center p-4">
-      <Suspense fallback={<LoginFormFallback />}>
-        <LoginForm />
+      <Suspense fallback={<span role="status" className="sr-only">Checking your session…</span>}>
+        <LoginEntry />
       </Suspense>
     </div>
   )
