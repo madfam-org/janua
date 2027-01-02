@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server'
 jest.mock('next/server', () => ({
   NextResponse: {
     redirect: (url: URL) => ({ destination: url, cookies: { set: jest.fn() } }),
+    rewrite: (url: URL) => ({ rewritten: url, headers: new Map<string, string>() }),
     next: () => ({ allowed: true }),
   },
 }))
@@ -11,12 +12,38 @@ import { middleware } from './middleware'
 const token = 'b'.repeat(43)
 function request(path: string, cookie?: string): NextRequest {
   const url = new URL(path, 'https://app.janua.dev')
-  return { url: url.href, nextUrl: url, cookies: { get: () => cookie ? { value: cookie } : undefined } } as unknown as NextRequest
+  return { method: 'GET', url: url.href, nextUrl: url, cookies: { get: () => cookie ? { value: cookie } : undefined } } as unknown as NextRequest
 }
 function destination(path: string, cookie?: string): URL {
   return (middleware(request(path, cookie)) as unknown as { destination: URL }).destination
 }
 const validCookie = () => `header.${Buffer.from(JSON.stringify({ sub: 'fixture-self', exp: Math.floor(Date.now() / 1000) + 120 })).toString('base64url')}.signature`
+
+describe('optional browser session resume', () => {
+  it('serves only the public sign-in page while a missing browser cookie is checked', () => {
+    const response = middleware(request('/?sso=1')) as unknown as { rewritten: URL, headers: Headers }
+    expect(response.rewritten.href).toBe('https://app.janua.dev/login?sso=1')
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(middleware(request('/?sso=1', validCookie()))).toEqual({ allowed: true })
+    expect(destination('/?sso=1', 'expired').search).toBe('?reason=session_expired')
+  })
+
+  it.each(['/', '/?sso=0', '/?sso=1&sso=1', '/?sso=1&prompt=login', '/?sso=1&reason=expired',
+    '/?sso=1&redirect=/settings', '/?sso=1&provider=google', '/settings?sso=1'])(
+    'does not opt other requests into resume at %s', path => {
+      const login = destination(path)
+      expect(login.pathname).toBe('/login')
+      expect(login.searchParams.has('sso')).toBe(false)
+    }
+  )
+
+  it('does not rewrite other methods', () => {
+    const other = { ...request('/?sso=1'), method: 'POST' } as NextRequest
+    const response = middleware(other) as unknown as { destination: URL }
+    expect(response.destination.pathname).toBe('/login')
+    expect(response.destination.search).toBe('')
+  })
+})
 
 describe('middleware invitation login return', () => {
   it('keeps exact invitation token through protected login and removes unrelated URL controls', () => {

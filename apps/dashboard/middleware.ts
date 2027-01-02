@@ -71,6 +71,15 @@ export function middleware(request: NextRequest) {
 
   // Check if token exists and is structurally valid
   if (!hasValidToken) {
+    // Serve only the public sign-in page while it checks an existing browser
+    // session. An expired cookie, invitation or extra control always takes the
+    // usual reauthentication path. A successful resume must re-enter through /.
+    if (token === undefined && request.method === 'GET' && pathname === '/' && request.nextUrl.search === '?sso=1') {
+      const response = NextResponse.rewrite(new URL('/login?sso=1', request.url))
+      response.headers.set('Cache-Control', 'private, no-store')
+      return response
+    }
+
     // Clear the invalid cookie
     const response = NextResponse.redirect(new URL('/login', request.url))
     response.cookies.set(AUTH_COOKIE, '', {
